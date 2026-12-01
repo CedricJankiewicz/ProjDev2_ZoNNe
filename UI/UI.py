@@ -389,6 +389,7 @@ class App(ctk.CTk):
             self.image = None
             self.last_grid = None
         else:
+            if self.is_paused: self.toggle_pause()
             self.spinner.start()
             self.start_button.configure(text="stop")
 
@@ -399,7 +400,7 @@ class App(ctk.CTk):
                 inputs.append([(point.x-self.zone_x) / self.zone_w, 1 - (point.y-self.zone_y) / self.zone_h])
                 outputs.append(point.label)
             
-            network = Network(1)
+            network = Network(self.slider.value)
             self.execute_neurons(inputs, outputs, network)
 
     def execute_neurons(self, inputs, outputs, network):
@@ -421,7 +422,7 @@ class App(ctk.CTk):
             self.show_prediction(grid)
         
         if self.spinner.running:
-            self.after(100, lambda: self.execute_neurons(inputs, outputs, network))
+            self.after(50, lambda: self.execute_neurons(inputs, outputs, network))
 
     def toggle_pause(self):
         self.is_paused = not self.is_paused

@@ -6,7 +6,7 @@ class Network:
         self.error = 0.25
 
     def train(self, inputs, outputs, nb_rounds):
-        self.error = self.error * 0.9
+        self.error = self.error * 0.95
         return self.error
 
     def predict_grid(self, nb_rows, nb_columns):
@@ -14,6 +14,6 @@ class Network:
         for row in range(nb_rows):
             row_values = []
             for column in range(nb_columns):
-                row_values.append((column + 0.5) / nb_columns)
+                row_values.append((column + 0.5) / nb_columns + 10*self.error)
             grid.append(row_values)
         return grid

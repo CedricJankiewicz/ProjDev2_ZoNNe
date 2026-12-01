@@ -378,6 +378,16 @@ class App(ctk.CTk):
             self.image = None
             self.last_grid = None
         else:
+            if not self.points:
+                messagebox.showwarning("No points","Place one point before starting.")
+                return
+
+            iterations_text = self.iterations_entry.get()
+            if not iterations_text.isdigit() or int(iterations_text) < 1:
+                messagebox.showwarning("No iterations",
+                                       "Enter a number into the iteration field")
+                return
+
             self.spinner.start()
             self.start_button.configure(text="stop")
 

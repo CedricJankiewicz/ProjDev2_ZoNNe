@@ -263,10 +263,9 @@ class App(ctk.CTk):
             height=self.rows
         )
 
-        # invert Y
         rows = [
             "{" + " ".join(value_to_color(v) for v in line) + "}"
-            for line in reversed(grid)
+            for line in grid
         ]
 
         small.put(" ".join(rows))
@@ -385,9 +384,7 @@ class App(ctk.CTk):
             inputs = []
             outputs = []
             for point in self.points:
-                cx = self.canvas.winfo_width()
-                cy = self.canvas.winfo_height()
-                inputs.append([point.x / cx, point.y / cy])
+                inputs.append([(point.x-self.zone_x) / self.zone_w, 1 - (point.y-self.zone_y) / self.zone_h])
                 outputs.append(point.label)
             
             self.execute_neurons(inputs, outputs)

@@ -161,6 +161,8 @@ class App(ctk.CTk):
         self.cols = self.rows = 0
         self.zone_x = self.zone_y = MARGIN
         self.zone_w = self.zone_h = 0
+        
+        self.is_paused = False
 
         self.bar = ctk.CTkFrame(self, height=90, corner_radius=0, fg_color=BAR)
         self.bar.pack(side="bottom", fill="x")
@@ -207,6 +209,19 @@ class App(ctk.CTk):
         self.start_button = ctk.CTkButton(self.bar, text="start", width=140, height=44, corner_radius=22,
             fg_color=ACCENT, hover_color=ACCENT_HOVER, font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.on_start)
         self.start_button.pack(side="right", padx=20)
+
+        self.pause_button = ctk.CTkButton(
+            self.bar,
+            text="⏸",
+            width=80,
+            height=44,
+            corner_radius=22,
+            fg_color=ACCENT,
+            hover_color=ACCENT_HOVER,
+            font=ctk.CTkFont("Segoe UI Symbol", 20, "bold"),
+            command=self.toggle_pause
+        )
+        self.pause_button.pack(side="right")
 
     # ---------- the grid (one rectangle per square) ----------
 
@@ -382,26 +397,34 @@ class App(ctk.CTk):
 
     def execute_neurons(self, inputs, outputs):
         # train the neuron
-        weights, bias = train(
-            200,
-            inputs,
-            outputs
-        )
-
-        # generate predictions for the whole visible grid
-        grid = predict_grid(
-            weights,
-            bias,
-            self.rows,
-            self.cols
-        )
-
-        # display the result
-        self.show_prediction(grid)
+        if not self.is_paused:
+            weights, bias = train(
+                200,
+                inputs,
+                outputs
+            )
+    
+            # generate predictions for the whole visible grid
+            grid = predict_grid(
+                weights,
+                bias,
+                self.rows,
+                self.cols
+            )
+    
+            # display the result
+            self.show_prediction(grid)
         
         #todo need to be a smooth progress
         #if self.spinner.running:
         #    self.after(100, lambda: self.execute_neurons(inputs, outputs))
+
+    def toggle_pause(self):
+        self.is_paused = not self.is_paused
+
+        self.pause_button.configure(
+            text="▶" if self.is_paused else "⏸"
+        )
 
     def save_points(self):
         filename = ctk.filedialog.asksaveasfilename(

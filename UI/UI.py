@@ -7,9 +7,9 @@ from tkinter import messagebox
 import os
 from datetime import datetime
 from .storage import write_csv, read_csv
-from engine.neuron import train, predict_grid
+from engine.neuron import Network
 
-
+SIZE = [1500, 900]
 BG = "#ffffff"
 BAR = "#f3f3f8"
 CANVAS_BG = "#fafafd"
@@ -150,7 +150,16 @@ class App(ctk.CTk):
     def __init__(self):
         super().__init__(fg_color=BG)
         self.title("ZoNNe")
-        self.geometry("1500x900")
+        
+        # Center the window
+        screen_width = self.winfo_screenwidth()
+        screen_height = self.winfo_screenheight()
+
+        x = (screen_width - SIZE[0]) // 2
+        y = (screen_height - SIZE[1]) // 2
+
+        self.geometry(f"{SIZE[0]}x{SIZE[1]}+{x}+{y}")
+        
         self.resizable(False, False)
 
         self.points = []
@@ -267,10 +276,9 @@ class App(ctk.CTk):
             height=self.rows
         )
 
-        # invert Y
         rows = [
             "{" + " ".join(value_to_color(v) for v in line) + "}"
-            for line in reversed(grid)
+            for line in grid
         ]
 
         small.put(" ".join(rows))
@@ -388,26 +396,23 @@ class App(ctk.CTk):
             inputs = []
             outputs = []
             for point in self.points:
-                cx = self.canvas.winfo_width()
-                cy = self.canvas.winfo_height()
-                inputs.append([point.x / cx, point.y / cy])
+                inputs.append([(point.x-self.zone_x) / self.zone_w, 1 - (point.y-self.zone_y) / self.zone_h])
                 outputs.append(point.label)
             
-            self.execute_neurons(inputs, outputs)
+            network = Network(1)
+            self.execute_neurons(inputs, outputs, network)
 
-    def execute_neurons(self, inputs, outputs):
-        # train the neuron
+    def execute_neurons(self, inputs, outputs, network):
         if not self.is_paused:
-            weights, bias = train(
-                200,
+            # train the neuron
+            error = network.train(
                 inputs,
-                outputs
+                outputs,
+                200
             )
     
             # generate predictions for the whole visible grid
-            grid = predict_grid(
-                weights,
-                bias,
+            grid = network.predict_grid(
                 self.rows,
                 self.cols
             )
@@ -415,9 +420,8 @@ class App(ctk.CTk):
             # display the result
             self.show_prediction(grid)
         
-        #todo need to be a smooth progress
-        #if self.spinner.running:
-        #    self.after(100, lambda: self.execute_neurons(inputs, outputs))
+        if self.spinner.running:
+            self.after(100, lambda: self.execute_neurons(inputs, outputs, network))
 
     def toggle_pause(self):
         self.is_paused = not self.is_paused

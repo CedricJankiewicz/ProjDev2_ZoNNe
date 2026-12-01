@@ -383,11 +383,6 @@ class App(ctk.CTk):
             self.spinner.stop()
             self.start_button.configure(text="start")
             
-            #clear prediction
-            self.canvas.delete("prediction")
-            self.image_item = None
-            self.image = None
-            self.last_grid = None
         else:
             if self.is_paused: self.toggle_pause()
             self.spinner.start()
@@ -423,6 +418,12 @@ class App(ctk.CTk):
         
         if self.spinner.running:
             self.after(50, lambda: self.execute_neurons(inputs, outputs, network))
+        else:
+            #clear prediction
+            self.canvas.delete("prediction")
+            self.image_item = None
+            self.image = None
+            self.last_grid = None
 
     def toggle_pause(self):
         self.is_paused = not self.is_paused

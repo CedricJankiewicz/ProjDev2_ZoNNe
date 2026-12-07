@@ -404,7 +404,7 @@ class App(ctk.CTk):
             error = network.train(
                 inputs,
                 outputs,
-                200
+                10
             )
     
             # generate predictions for the whole visible grid

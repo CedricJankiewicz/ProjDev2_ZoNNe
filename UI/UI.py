@@ -7,8 +7,9 @@ from tkinter import messagebox
 import os
 from datetime import datetime
 from .storage import write_csv, read_csv
-from engine.neuron import train, predict_grid
+from engine.neuron import Network
 
+SIZE = [1500, 900]
 BG = "#ffffff"
 BAR = "#f3f3f8"
 CANVAS_BG = "#fafafd"
@@ -149,7 +150,16 @@ class App(ctk.CTk):
     def __init__(self):
         super().__init__(fg_color=BG)
         self.title("ZoNNe")
-        self.geometry("1500x900")
+        
+        # Center the window
+        screen_width = self.winfo_screenwidth()
+        screen_height = self.winfo_screenheight()
+
+        x = (screen_width - SIZE[0]) // 2
+        y = (screen_height - SIZE[1]) // 2
+
+        self.geometry(f"{SIZE[0]}x{SIZE[1]}+{x}+{y}")
+        
         self.resizable(False, False)
 
         self.points = []
@@ -160,7 +170,9 @@ class App(ctk.CTk):
         self.cols = self.rows = 0
         self.zone_x = self.zone_y = MARGIN
         self.zone_w = self.zone_h = 0
-        self.iterations = 1000
+        
+        self.is_paused = False
+        self.iterations = 10
 
         self.bar = ctk.CTkFrame(self, height=90, corner_radius=0, fg_color=BAR)
         self.bar.pack(side="bottom", fill="x")
@@ -218,6 +230,19 @@ class App(ctk.CTk):
         self.start_button = ctk.CTkButton(self.bar, text="start", width=140, height=44, corner_radius=22,
             fg_color=ACCENT, hover_color=ACCENT_HOVER, font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.on_start)
         self.start_button.pack(side="right", padx=20)
+
+        self.pause_button = ctk.CTkButton(
+            self.bar,
+            text="⏸",
+            width=80,
+            height=44,
+            corner_radius=22,
+            fg_color=ACCENT,
+            hover_color=ACCENT_HOVER,
+            font=ctk.CTkFont("Segoe UI Symbol", 20, "bold"),
+            command=self.toggle_pause
+        )
+        self.pause_button.pack(side="right")
 
     # ---------- the grid (one rectangle per square) ----------
 
@@ -350,7 +375,6 @@ class App(ctk.CTk):
         p = self.create_point(x, y, self.selector.label)
         if DEBUG:
             print(f"Point added: x={p.x}, y={p.y}, value={p.label}")
-            print (int(self.iterations_entry.get()),)
         self.on_motion(event)
 
     def remove_point(self, event):
@@ -371,22 +395,8 @@ class App(ctk.CTk):
             self.spinner.stop()
             self.start_button.configure(text="start")
             
-            #clear prediction
-            self.canvas.delete("prediction")
-            self.image_item = None
-            self.image = None
-            self.last_grid = None
         else:
-            if not self.points:
-                messagebox.showwarning("No points","Place one point before starting.")
-                return
-
-            iterations_text = self.iterations_entry.get()
-            if not iterations_text.isdigit() or int(iterations_text) < 1:
-                messagebox.showwarning("No iterations",
-                                       "Enter a number into the iteration field")
-                return
-
+            if self.is_paused: self.toggle_pause()
             self.spinner.start()
             self.start_button.configure(text="stop")
 
@@ -397,30 +407,42 @@ class App(ctk.CTk):
                 inputs.append([(point.x-self.zone_x) / self.zone_w, 1 - (point.y-self.zone_y) / self.zone_h])
                 outputs.append(point.label)
             
-            self.execute_neurons(inputs, outputs)
+            network = Network(self.slider.value)
+            self.execute_neurons(inputs, outputs, network)
 
-    def execute_neurons(self, inputs, outputs):
-        # train the neuron
-        weights, bias = train(
-            int(self.iterations_entry.get()),
-            inputs,
-            outputs
-        )
-
-        # generate predictions for the whole visible grid
-        grid = predict_grid(
-            weights,
-            bias,
-            self.rows,
-            self.cols
-        )
-
-        # display the result
-        self.show_prediction(grid)
+    def execute_neurons(self, inputs, outputs, network):
+        if not self.is_paused:
+            # train the neuron
+            error = network.train(
+                inputs,
+                outputs,
+                int(self.iterations_entry.get())
+            )
+    
+            # generate predictions for the whole visible grid
+            grid = network.predict_grid(
+                self.rows,
+                self.cols
+            )
+    
+            # display the result
+            self.show_prediction(grid)
         
-        #todo need to be a smooth progress
-        #if self.spinner.running:
-        #    self.after(100, lambda: self.execute_neurons(inputs, outputs))
+        if self.spinner.running:
+            self.after(50, lambda: self.execute_neurons(inputs, outputs, network))
+        else:
+            #clear prediction
+            self.canvas.delete("prediction")
+            self.image_item = None
+            self.image = None
+            self.last_grid = None
+
+    def toggle_pause(self):
+        self.is_paused = not self.is_paused
+
+        self.pause_button.configure(
+            text="▶" if self.is_paused else "⏸"
+        )
 
     def save_points(self):
         filename = ctk.filedialog.asksaveasfilename(

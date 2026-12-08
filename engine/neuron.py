@@ -1,22 +1,32 @@
 """
-File name: neuron.py
+File name: network.py
 Author: Jason Roger Marc Edmonds
-Created: 17.11.26
-Last modified: 17.11.26
-Version: 0.5
+Created: 07.12.26
+Last modified: 07.12.26
+Version: 1.0
 
-Single neuron with two inputs, trained to classify points into two colours (0 = blue, 1 = red).
+Neural network with one hidden layer, trained to classify points into two colours (0 = blue, 1 = red).
+
+How it works:
+    - each hidden neuron receives the point [x, y] and answers a number between 0 and 1 (its own straight line);
+    - the output neuron receives the answers of the hidden neurons and gives the final answer.
+    Training measures the derivative of the error for every weight and bias of every neuron
+    (shift it a little, measure the error, put it back), then corrects them all at once.
 
 Usage from the UI:
-    from engine.neuron import train, predict_grid
+    from engine.network import Network
 
-    weights, bias = train(2000, inputs, outputs)
-    grid = predict_grid(weights, bias, 50, 50)
+    network = Network(nb_hidden)                        # new network, random weights
+    error = network.train(inputs, outputs, nb_rounds)   # a few training rounds, returns the current error
+    grid = network.predict_grid(nb_rows, nb_columns)    # answer for every cell of the area
 
     inputs  : list of points [[x, y], ...], x and y between 0 and 1 (y = 0 at the bottom)
     outputs : colour of each point, 0 = blue, 1 = red
     grid    : grid[row][column], one number between 0 and 1 per cell, grid[0][0] = top left cell
               below 0.5 = blue, above 0.5 = red
+
+    The network keeps its weights between two calls of train: calling it again continues the training.
+    Measuring every derivative one by one is slow with many neurons and points: keep nb_rounds small (5 to 20).
 """
 # ----------------------------------------------------------------------------------------------------------------------
 
@@ -25,161 +35,214 @@ import math
 
 # shift used to measure the derivatives, and size of the corrections at each round
 STEP = 0.0001
-LEARNING_RATE = 10
+LEARNING_RATE = 5
+
+# number of values in a point (x and y)
+NB_INPUTS = 2
 
 # ----------------------------------------------------------------------------------------------------------------------
 
 
 def sigmoid(nb):
     """
-    Squeezes any number between 0 and 1.
+    Squeezes any number between 0 and 1: very negative -> close to 0, 0 -> 0.5, very positive -> close to 1.
     :param nb: number to transform
     :return: 1 / (1 + e^(-nb))
     """
-    return 1/(1+math.exp(-nb))
+    # math.exp overflows for very large values: the answer is already 0 there
+    if nb < -500:
+        return 0.0
+    return 1 / (1 + math.exp(-nb))
 
 
-def predict(example, weights, bias):
+# ----------------------------------------------------------------------------------------------------------------------
+
+
+class Neuron:
     """
-    The neuron's answer for a single point.
-    :param example: inputs of one point, for instance [0.8, 0.7]
-    :param weights: list of weights, one per input
-    :param bias: bias of the neuron
-    :return: number between 0 and 1 (close to 0 = blue, close to 1 = red)
+    One neuron: its weights (one per value received), its bias, and its answer for given values.
     """
-    # weighted sum of the inputs, plus the bias
-    prediction = 0
-    for input_index in range(len(weights)):
-        prediction += example[input_index] * weights[input_index]
-    prediction += bias
 
-    return sigmoid(prediction)
+    def __init__(self, nb_inputs):
+        """
+        Creates a neuron with weights and a bias drawn at random between -1 and 1.
+        :param nb_inputs: number of values the neuron receives (2 for a point, or the number of hidden neurons
+                          for the output neuron)
+        """
+        self.weights = []
+        for index in range(nb_inputs):
+            self.weights.append(random.uniform(-1, 1))
+        self.bias = random.uniform(-1, 1)
+
+    def predict(self, values):
+        """
+        Answer of the neuron for the values received.
+        :param values: list of values (a point, or the answers of the hidden neurons)
+        :return: number between 0 and 1
+        """
+        # weighted sum of the values, plus the bias
+        result = 0
+        for index in range(len(self.weights)):
+            result += values[index] * self.weights[index]
+        result += self.bias
+
+        return sigmoid(result)
 
 
-def compute_error(examples, outputs, weights, bias):
+# ----------------------------------------------------------------------------------------------------------------------
+
+
+class Network:
     """
-    Mean squared error of the neuron over all the points.
-    :param examples: list of all the points
-    :param outputs: expected colour of each point
-    :param weights: list of weights to test, one per input
-    :param bias: bias to test
-    :return: mean error over all the points
+    Hidden neurons + one output neuron. The answers of the hidden neurons are the inputs of the output neuron.
     """
-    total_error = 0
 
-    for example_index in range(len(examples)):
-        # gap between the neuron's answer and the expected colour, squared
-        sigmoid_prediction = predict(examples[example_index], weights, bias)
-        gap = sigmoid_prediction - outputs[example_index]
-        total_error += gap * gap
+    def __init__(self, nb_hidden):
+        """
+        Creates a new network with random weights and biases.
+        :param nb_hidden: number of hidden neurons
+        """
+        # each hidden neuron receives a point
+        self.hidden_neurons = []
+        for index in range(nb_hidden):
+            self.hidden_neurons.append(Neuron(NB_INPUTS))
 
-    mean_error = total_error / len(examples)
+        # the output neuron receives one answer per hidden neuron
+        self.output_neuron = Neuron(nb_hidden)
 
-    return mean_error
+    def all_neurons(self):
+        """
+        :return: list of every neuron, hidden ones first, output neuron last
+        """
+        neurons = []
+        for index in range(len(self.hidden_neurons)):
+            neurons.append(self.hidden_neurons[index])
+        neurons.append(self.output_neuron)
+        return neurons
 
+    def predict(self, point):
+        """
+        Answer of the whole network for one point.
+        :param point: [x, y], between 0 and 1
+        :return: number between 0 and 1 (close to 0 = blue, close to 1 = red)
+        """
+        # each hidden neuron looks at the point and gives its answer
+        hidden_answers = []
+        for index in range(len(self.hidden_neurons)):
+            hidden_answers.append(self.hidden_neurons[index].predict(point))
 
-def difference(a, b):
-    """
-    :param a: first value
-    :param b: value to subtract
-    :return: a - b
-    """
-    return a - b
+        # the output neuron looks at these answers and gives the final answer
+        return self.output_neuron.predict(hidden_answers)
 
+    def compute_error(self, inputs, outputs):
+        """
+        Mean squared error of the network over all the points (the cost function).
+        :param inputs: list of points
+        :param outputs: expected colour of each point
+        :return: mean error, 0 = perfect
+        """
+        total_error = 0
+        for index in range(len(inputs)):
+            gap = self.predict(inputs[index]) - outputs[index]
+            total_error += gap * gap
+        return total_error / len(inputs)
 
-def derivative(difference, shift):
-    """
-    Derivative of the error from a measured difference.
-    :param difference: error gap caused by the shift
-    :param shift: shift used to compute the difference
-    :return: the derivative of the error
-    """
-    return difference / shift
+    def compute_derivatives(self, inputs, outputs):
+        """
+        Measures the derivative of the error for every weight and bias of every neuron.
+        Each setting is shifted, the error measured, then the setting is put back: the network is unchanged.
+        :param inputs: list of points
+        :param outputs: expected colour of each point
+        :return: the current error,
+                 the weight derivatives, one sub-list per neuron (hidden ones first, output neuron last),
+                 the bias derivatives, one number per neuron (same order)
+        """
+        base_error = self.compute_error(inputs, outputs)
+        weight_derivatives = []
+        bias_derivatives = []
 
+        neurons = self.all_neurons()
+        for neuron_index in range(len(neurons)):
+            neuron = neurons[neuron_index]
 
-def compute_derivatives(inputs, outputs, weights, bias):
-    """
-    Measures the derivative of the error for each weight and for the bias, without modifying them.
-    :param inputs: list of all the points
-    :param outputs: expected colour of each point
-    :param weights: list of the current weights
-    :param bias: current bias
-    :return: the current error, the list of the weight derivatives (one per weight), the bias derivative
-    """
-    base_error = compute_error(inputs, outputs, weights, bias)
+            # one sub-list for the weight derivatives of this neuron
+            weight_derivatives.append([])
+            for weight_index in range(len(neuron.weights)):
+                # shift a single weight, measure the error, then put the original value back
+                original_value = neuron.weights[weight_index]
+                neuron.weights[weight_index] = original_value - STEP
+                reduced_error = self.compute_error(inputs, outputs)
+                neuron.weights[weight_index] = original_value
 
-    weight_derivatives = []
-    for index in range(len(weights)):
-        # shift a single weight on a copy, the real weights stay unchanged
-        copy = weights.copy()
-        copy[index] -= STEP
-        reduced_weight_error = compute_error(inputs, outputs, copy, bias)
+                # base - reduced because we shifted downwards: gives the slope in the right direction
+                weight_derivatives[neuron_index].append((base_error - reduced_error) / STEP)
 
-        reduced_weight_difference = difference(base_error, reduced_weight_error)
-        weight_derivatives.append(derivative(reduced_weight_difference, STEP))
+            # same measurement for the bias of this neuron
+            original_value = neuron.bias
+            neuron.bias = original_value - STEP
+            reduced_error = self.compute_error(inputs, outputs)
+            neuron.bias = original_value
+            bias_derivatives.append((base_error - reduced_error) / STEP)
 
-    # same measurement for the bias
-    reduced_bias = bias - STEP
-    reduced_bias_error = compute_error(inputs, outputs, weights, reduced_bias)
-    reduced_bias_difference = difference(base_error, reduced_bias_error)
-    bias_derivative = derivative(reduced_bias_difference, STEP)
+        return base_error, weight_derivatives, bias_derivatives
 
-    return base_error, weight_derivatives, bias_derivative
+    def train(self, inputs, outputs, nb_rounds):
+        """
+        Trains the network for a few rounds, starting from its current weights and biases.
+        :param inputs: list of points [[x, y], ...], between 0 and 1
+        :param outputs: colour of each point, 0 = blue, 1 = red
+        :param nb_rounds: number of training rounds
+        :return: the error of the network after these rounds (0.0 if there is no point)
+        """
+        # nothing to learn without points
+        if len(inputs) == 0:
+            return 0.0
 
+        neurons = self.all_neurons()
+        for round_number in range(nb_rounds):
+            # 1. measure every derivative on the same state of the network
+            base_error, weight_derivatives, bias_derivatives = self.compute_derivatives(inputs, outputs)
 
-def train(iterations, inputs, outputs):
-    """
-    Trains a new neuron on the given points, starting from random weights and bias.
-    :param iterations: number of training rounds (2000 is enough)
-    :param inputs: list of points [[x, y], ...], between 0 and 1
-    :param outputs: colour of each point, 0 = blue, 1 = red
-    :return: the trained weights (list) and bias
-    """
-    # random initialisation between -1 and 1: one weight per input, plus a bias
-    weights = []
-    for index in range(len(inputs[0])):
-        weights.append(random.uniform(-1, 1))
-    bias = random.uniform(-1, 1)
+            # 2. correct every weight and bias of every neuron
+            for neuron_index in range(len(neurons)):
+                neuron = neurons[neuron_index]
+                for weight_index in range(len(neuron.weights)):
+                    neuron.weights[weight_index] -= LEARNING_RATE * weight_derivatives[neuron_index][weight_index]
+                neuron.bias -= LEARNING_RATE * bias_derivatives[neuron_index]
 
-    for rounds in range(iterations):
-        # measure every derivative on the same state, then correct every setting
-        base_error, weight_derivatives, bias_derivative = compute_derivatives(inputs, outputs, weights, bias)
+        return self.compute_error(inputs, outputs)
 
-        for index in range(len(weights)):
-            weights[index] -= (LEARNING_RATE * weight_derivatives[index])
-        bias -= (LEARNING_RATE * bias_derivative)
-
-    return weights, bias
-
-
-def predict_grid(weights, bias, nb_rows, nb_columns):
-    """
-    The neuron's answer for the centre of every cell of a grid covering the whole area.
-    :param weights: trained weights
-    :param bias: trained bias
-    :param nb_rows: number of rows of the grid
-    :param nb_columns: number of columns of the grid
-    :return: grid[row][column], numbers between 0 and 1, grid[0][0] = top left cell
-    """
-    grid = []
-    for row in range(nb_rows):
-        row_values = []
-        for column in range(nb_columns):
-            # centre of the cell, between 0 and 1 (row 0 is at the top, but y = 0 is at the bottom)
-            x = (column + 0.5)/nb_columns
-            y = 1-(row + 0.5)/nb_rows
-            row_values.append(predict([x,y], weights, bias))
-        grid.append(row_values)
-    return grid
+    def predict_grid(self, nb_rows, nb_columns):
+        """
+        Answer of the network for the centre of every cell of a grid covering the whole area.
+        :param nb_rows: number of rows of the grid
+        :param nb_columns: number of columns of the grid
+        :return: grid[row][column], numbers between 0 and 1, grid[0][0] = top left cell
+        """
+        grid = []
+        for row in range(nb_rows):
+            row_values = []
+            for column in range(nb_columns):
+                # centre of the cell, between 0 and 1 (row 0 is at the top, but y = 0 is at the bottom)
+                x = (column + 0.5) / nb_columns
+                y = 1 - (row + 0.5) / nb_rows
+                row_values.append(self.predict([x, y]))
+            grid.append(row_values)
+        return grid
 
 
 # ----------------------------------------------------------------------------------------------------------------------
 
 # quick test, only runs when this file is launched directly (not when the UI imports it)
 if __name__ == "__main__":
-    inputs = [[0.1, 0.2], [0.3, 0.1], [0.2, 0.5], [0.4, 0.3], [0.8, 0.7], [0.6, 0.9], [0.9, 0.4], [0.7, 0.6]]
-    outputs = [0, 0, 0, 0, 1, 1, 1, 1]
-    weights, bias = train(2000, inputs, outputs)
-    grid = predict_grid(weights, bias, 5, 5)
-    for row_values in grid:
-        print([round(value, 2) for value in row_values])
+    # XOR: [0, 0] and [1, 1] are blue, [0, 1] and [1, 0] are red
+    inputs = [[0, 0], [0, 1], [1, 0], [1, 1]]
+    outputs = [0, 1, 1, 0]
+
+    network = Network(2)
+    for step in range(20):
+        error = network.train(inputs, outputs, 100)
+        print("rounds:", (step + 1) * 100, " error:", round(error, 4))
+
+    for index in range(len(inputs)):
+        print(inputs[index], "->", round(network.predict(inputs[index]), 3), "| expected:", outputs[index])

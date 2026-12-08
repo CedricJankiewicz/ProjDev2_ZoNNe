@@ -172,7 +172,7 @@ class App(ctk.CTk):
         self.zone_w = self.zone_h = 0
         
         self.is_paused = False
-        self.iterations = 1000
+        self.iterations = 10
 
         self.bar = ctk.CTkFrame(self, height=90, corner_radius=0, fg_color=BAR)
         self.bar.pack(side="bottom", fill="x")

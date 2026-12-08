@@ -172,6 +172,7 @@ class App(ctk.CTk):
         self.zone_w = self.zone_h = 0
         
         self.is_paused = False
+        self.iterations = 1000
 
         self.bar = ctk.CTkFrame(self, height=90, corner_radius=0, fg_color=BAR)
         self.bar.pack(side="bottom", fill="x")
@@ -193,6 +194,17 @@ class App(ctk.CTk):
 
         self.slider = NeuronSlider(self.bar)
         self.slider.pack(side="left", padx=30)
+
+        vcmd = (self.register(self.validate_integer), "%P")
+        self.iterations_entry = ctk.CTkEntry(
+            self.bar, width=110, height=44, corner_radius=22,
+            placeholder_text = "iterations",
+            fg_color=BG, border_color=INACTIVE, text_color=TEXT,
+            font=ctk.CTkFont("Segoe UI", 14),
+            validate="key",
+            validatecommand=vcmd)
+        self.iterations_entry.insert(0, int(self.iterations))
+        self.iterations_entry.pack(side="left", padx=20)
 
         self.clear_button = ctk.CTkButton(
             self.bar, text="clear", width=100, height=44, corner_radius=22,
@@ -404,7 +416,7 @@ class App(ctk.CTk):
             error = network.train(
                 inputs,
                 outputs,
-                10
+                int(self.iterations_entry.get())
             )
     
             # generate predictions for the whole visible grid
@@ -480,3 +492,6 @@ class App(ctk.CTk):
         for p in self.points:
             self.canvas.delete(p.item)
         self.points.clear()
+
+    def validate_integer(self, value):
+        return value.isdigit() or value == ""

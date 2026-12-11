@@ -442,7 +442,6 @@ class App(ctk.CTk):
             # display graph
             if len(errors_list) > 2:
                 for i in range(len(errors_list)-1):
-                    print(GRAPH_SIZE[1] - errors_list[i + 1] / max(errors_list) * GRAPH_SIZE[1])
                     self.graph.create_line(
                         GRAPH_SIZE[0]/len(errors_list)*i, GRAPH_SIZE[1]-errors_list[i]/max(errors_list)*GRAPH_SIZE[1],
                         GRAPH_SIZE[0]/len(errors_list)*(i+1), GRAPH_SIZE[1]-errors_list[i+1]/max(errors_list)*GRAPH_SIZE[1],

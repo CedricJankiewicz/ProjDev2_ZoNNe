@@ -9,7 +9,7 @@ from datetime import datetime
 from .storage import write_csv, read_csv
 from engine.neuron import Network
 
-SIZE = [1500, 900]
+SIZE = [1500, 960]
 BG = "#ffffff"
 BAR = "#f3f3f8"
 CANVAS_BG = "#fafafd"
@@ -31,6 +31,7 @@ GRID_SIZE = 16
 POINT_OUTLINE = "#000000"
 DEBUG = False
 
+GRAPH_SIZE = [300, 50]
 
 def hex_to_rgb(color):
     return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
@@ -158,7 +159,7 @@ class App(ctk.CTk):
         x = (screen_width - SIZE[0]) // 2
         y = (screen_height - SIZE[1]) // 2
 
-        self.geometry(f"{SIZE[0]}x{SIZE[1]}+{x}+{y}")
+        self.geometry(f"{SIZE[0]}x{SIZE[1]}+{x}+{y-40}")
         
         self.resizable(False, False)
 
@@ -173,13 +174,17 @@ class App(ctk.CTk):
         
         self.is_paused = False
         self.iterations = 10
-
-        self.bar = ctk.CTkFrame(self, height=90, corner_radius=0, fg_color=BAR)
-        self.bar.pack(side="bottom", fill="x")
-        self.bar.pack_propagate(False)
-
+        
+        self.top_bar = ctk.CTkFrame(self, height=60, corner_radius=0, fg_color=BAR)
+        self.top_bar.pack(side="top", fill="x")
+        self.top_bar.pack_propagate(False)
+        
         self.canvas = tk.Canvas(self, bg=CANVAS_BG, highlightthickness=1, highlightbackground=CANVAS_BORDER, cursor="crosshair")
-        self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=15)
+        self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=(0, 15))
+        
+        self.bottom_bar = ctk.CTkFrame(self, height=90, corner_radius=0, fg_color=BAR)
+        self.bottom_bar.pack(side="bottom", fill="x")
+        self.bottom_bar.pack_propagate(False)
 
         self.ghost = self.canvas.create_oval(0, 0, 0, 0, width=2, state="hidden")
 
@@ -188,51 +193,56 @@ class App(ctk.CTk):
         self.canvas.bind("<Button-1>", self.add_point)
         self.canvas.bind("<Button-3>", self.remove_point)
         self.canvas.bind("<Configure>", lambda e: self.draw_zone())
-
-        self.selector = ColorSelector(self.bar)
+        
+        # top bar +1 is a small margin so the lign don't do under the canvas
+        self.graph = tk.Canvas(self.top_bar, highlightthickness=0, height=GRAPH_SIZE[1]+1, width=GRAPH_SIZE[0])
+        self.graph.pack(side="right", padx=20)
+        
+        # bottom bar
+        self.selector = ColorSelector(self.bottom_bar)
         self.selector.pack(side="left", padx=20)
 
-        self.slider = NeuronSlider(self.bar)
+        self.slider = NeuronSlider(self.bottom_bar)
         self.slider.pack(side="left", padx=30)
 
         vcmd = (self.register(self.validate_integer), "%P")
         self.iterations_entry = ctk.CTkEntry(
-            self.bar, width=110, height=44, corner_radius=22,
+            self.bottom_bar, width=110, height=44, corner_radius=22,
             placeholder_text = "iterations",
             fg_color=BG, border_color=INACTIVE, text_color=TEXT,
             font=ctk.CTkFont("Segoe UI", 14),
             validate="key",
             validatecommand=vcmd)
         self.iterations_entry.insert(0, int(self.iterations))
-        self.iterations_entry.pack(side="left", padx=20)
+        self.iterations_entry.pack(side="left")
 
         self.clear_button = ctk.CTkButton(
-            self.bar, text="clear", width=100, height=44, corner_radius=22,
+            self.bottom_bar, text="clear", width=100, height=44, corner_radius=22,
             fg_color=ACCENT, hover_color=ACCENT_HOVER,
             font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.clear_points)
         self.clear_button.pack(side="left", padx=(20, 5))
 
         self.save_button = ctk.CTkButton(
-            self.bar, text="save", width=100, height=44, corner_radius=22,
+            self.bottom_bar, text="save", width=100, height=44, corner_radius=22,
             fg_color=ACCENT, hover_color=ACCENT_HOVER,
             font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.save_points)
         self.save_button.pack(side="left", padx=(20, 5))
 
         self.load_button = ctk.CTkButton(
-            self.bar, text="load", width=100, height=44, corner_radius=22,
+            self.bottom_bar, text="load", width=100, height=44, corner_radius=22,
             fg_color=ACCENT, hover_color=ACCENT_HOVER,
             font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.load_points)
         self.load_button.pack(side="left", padx=(5, 20))
 
-        self.spinner = Spinner(self.bar)
+        self.spinner = Spinner(self.bottom_bar)
         self.spinner.pack(side="right", padx=20)
 
-        self.start_button = ctk.CTkButton(self.bar, text="start", width=140, height=44, corner_radius=22,
-            fg_color=ACCENT, hover_color=ACCENT_HOVER, font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.on_start)
+        self.start_button = ctk.CTkButton(self.bottom_bar, text="start", width=140, height=44, corner_radius=22,
+                                          fg_color=ACCENT, hover_color=ACCENT_HOVER, font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.on_start)
         self.start_button.pack(side="right", padx=20)
 
         self.pause_button = ctk.CTkButton(
-            self.bar,
+            self.bottom_bar,
             text="⏸",
             width=80,
             height=44,
@@ -410,7 +420,7 @@ class App(ctk.CTk):
             network = Network(self.slider.value)
             self.execute_neurons(inputs, outputs, network)
 
-    def execute_neurons(self, inputs, outputs, network):
+    def execute_neurons(self, inputs, outputs, network, errors_list=None):
         if not self.is_paused:
             # train the neuron
             error = network.train(
@@ -418,6 +428,26 @@ class App(ctk.CTk):
                 outputs,
                 int(self.iterations_entry.get())
             )
+            
+            # innit list
+            if errors_list is None:
+                errors_list = [error]
+
+            # add to list
+            errors_list.append(error)
+            
+            # clear canvas
+            self.graph.delete("all")
+ 
+            # display graph
+            if len(errors_list) > 2:
+                for i in range(len(errors_list)-1):
+                    self.graph.create_line(
+                        GRAPH_SIZE[0]/len(errors_list)*i, GRAPH_SIZE[1]-errors_list[i]/max(errors_list)*GRAPH_SIZE[1],
+                        GRAPH_SIZE[0]/len(errors_list)*(i+1), GRAPH_SIZE[1]-errors_list[i+1]/max(errors_list)*GRAPH_SIZE[1],
+                        fill="black",
+                        width=1
+                    )
     
             # generate predictions for the whole visible grid
             grid = network.predict_grid(
@@ -429,7 +459,7 @@ class App(ctk.CTk):
             self.show_prediction(grid)
         
         if self.spinner.running:
-            self.after(50, lambda: self.execute_neurons(inputs, outputs, network))
+            self.after(50, lambda: self.execute_neurons(inputs, outputs, network, errors_list))
         else:
             #clear prediction
             self.canvas.delete("prediction")

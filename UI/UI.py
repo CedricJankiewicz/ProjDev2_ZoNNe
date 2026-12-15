@@ -1,10 +1,11 @@
 import math
+
 """
 File name: UI.py
 Author: Gatien Clerc
 Created: 03.11.26
 Last modified: 15.12.26
-Version: 1.3.0
+Version: 1.4.0
 
 Graphical interface of ZoNNe: the user places red and blue points on a grid, a small neural network learns to
 separate them and every square of the grid is coloured with the answer of the network.
@@ -13,7 +14,8 @@ How it works:
     - left click adds a point of the selected colour, right click removes the point under the cursor;
     - "start" trains the network again and again and colours the grid after each training (blue = 0, red = 1);
     - "stop" (same button) ends the training and clears the colours, the pause button freezes it;
-    - the points can be saved to / loaded from a CSV file.
+    - the points can be saved to / loaded from a CSV file;
+    - the dropdown at the top left lists the CSV files of the template folder and loads the chosen one on the canvas.
 
 Usage:
     app = App()
@@ -72,6 +74,13 @@ POINT_OUTLINE = "#000000"
 DEBUG = False
 
 GRAPH_SIZE = [300, 50]
+
+# folder of the template CSV files: 'template' next to the folder that contains this file
+TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "template")
+
+# text shown in the dropdown when no template is chosen
+TEMPLATE_TEXT = "templates"
+
 
 # ----------------------------------------------------------------------------------------------------------------------
 
@@ -182,8 +191,10 @@ class NeuronSlider(ctk.CTkFrame):
         self.label.pack()
 
         # one step per whole number, so the slider only gives integers
-        self.slider = ctk.CTkSlider(self, from_=min_value, to=max_value, number_of_steps=max_value - min_value, width=180,
-            button_color=ACCENT, button_hover_color=ACCENT_HOVER, progress_color=ACCENT, fg_color=INACTIVE, command=self._update)
+        self.slider = ctk.CTkSlider(self, from_=min_value, to=max_value, number_of_steps=max_value - min_value,
+                                    width=180,
+                                    button_color=ACCENT, button_hover_color=ACCENT_HOVER, progress_color=ACCENT,
+                                    fg_color=INACTIVE, command=self._update)
         self.slider.pack(pady=(4, 0))
         self.slider.set(default)
         self._update(default)
@@ -279,10 +290,10 @@ class Point:
     """
     A point placed by the user.
     """
-    x: float     # position in pixels on the canvas
+    x: float  # position in pixels on the canvas
     y: float
-    label: int   # 0 = blue, 1 = red
-    item: int    # id of the circle drawn on the canvas (needed to delete it)
+    label: int  # 0 = blue, 1 = red
+    item: int  # id of the circle drawn on the canvas (needed to delete it)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -307,8 +318,8 @@ class App(ctk.CTk):
         x = (screen_width - SIZE[0]) // 2
         y = (screen_height - SIZE[1]) // 2
 
-        self.geometry(f"{SIZE[0]}x{SIZE[1]}+{x}+{y-40}")
-        
+        self.geometry(f"{SIZE[0]}x{SIZE[1]}+{x}+{y - 40}")
+
         self.resizable(False, False)
 
         # list of Point placed by the user
@@ -338,7 +349,8 @@ class App(ctk.CTk):
         self.top_bar.pack(side="top", fill="x")
         self.top_bar.pack_propagate(False)
 
-        self.canvas = tk.Canvas(self, bg=CANVAS_BG, highlightthickness=1, highlightbackground=CANVAS_BORDER, cursor="crosshair")
+        self.canvas = tk.Canvas(self, bg=CANVAS_BG, highlightthickness=1, highlightbackground=CANVAS_BORDER,
+                                cursor="crosshair")
         self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=(0, 15))
 
         self.bottom_bar = ctk.CTkFrame(self, height=90, corner_radius=0, fg_color=BAR)
@@ -357,8 +369,18 @@ class App(ctk.CTk):
         self.canvas.bind("<Configure>", lambda e: self.draw_zone())
 
         # top bar +1 is a small margin so the lign don't do under the canvas
-        self.graph = tk.Canvas(self.top_bar, highlightthickness=0, height=GRAPH_SIZE[1]+1, width=GRAPH_SIZE[0])
+        self.graph = tk.Canvas(self.top_bar, highlightthickness=0, height=GRAPH_SIZE[1] + 1, width=GRAPH_SIZE[0])
         self.graph.pack(side="right", padx=20)
+
+        # dropdown at the top left: it lists the CSV files found in the template folder when the program starts,
+        # choosing a file loads it on the canvas
+        self.template_menu = ctk.CTkOptionMenu(
+            self.top_bar, values=self.list_templates() or [TEMPLATE_TEXT], width=180, height=36, corner_radius=18,
+            fg_color=ACCENT, button_color=ACCENT_HOVER, button_hover_color=ACCENT_HOVER,
+            font=ctk.CTkFont("Segoe UI", 14), dropdown_font=ctk.CTkFont("Segoe UI", 14),
+            command=self.on_template)
+        self.template_menu.set(TEMPLATE_TEXT)
+        self.template_menu.pack(side="left", padx=20)
 
         # bottom bar
         self.selector = ColorSelector(self.bottom_bar)
@@ -371,7 +393,7 @@ class App(ctk.CTk):
         vcmd = (self.register(self.validate_integer), "%P")
         self.iterations_entry = ctk.CTkEntry(
             self.bottom_bar, width=110, height=44, corner_radius=22,
-            placeholder_text = "iterations",
+            placeholder_text="iterations",
             fg_color=BG, border_color=INACTIVE, text_color=TEXT,
             font=ctk.CTkFont("Segoe UI", 14),
             validate="key",
@@ -402,7 +424,8 @@ class App(ctk.CTk):
         self.spinner.pack(side="right", padx=20)
 
         self.start_button = ctk.CTkButton(self.bottom_bar, text="start", width=140, height=44, corner_radius=22,
-                                          fg_color=ACCENT, hover_color=ACCENT_HOVER, font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.on_start)
+                                          fg_color=ACCENT, hover_color=ACCENT_HOVER,
+                                          font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.on_start)
         self.start_button.pack(side="right", padx=20)
 
         self.pause_button = ctk.CTkButton(
@@ -656,7 +679,7 @@ class App(ctk.CTk):
             if self.is_paused: self.toggle_pause()
 
             if not self.points:
-                messagebox.showwarning("No points","Place one point before starting.")
+                messagebox.showwarning("No points", "Place one point before starting.")
                 return
 
             self.spinner.start()
@@ -666,7 +689,7 @@ class App(ctk.CTk):
             inputs = []
             outputs = []
             for point in self.points:
-                inputs.append([(point.x-self.zone_x) / self.zone_w, 1 - (point.y-self.zone_y) / self.zone_h])
+                inputs.append([(point.x - self.zone_x) / self.zone_w, 1 - (point.y - self.zone_y) / self.zone_h])
                 outputs.append(point.label)
 
             # new network with random weights, as many hidden neurons as the slider says
@@ -702,10 +725,12 @@ class App(ctk.CTk):
 
             # display graph
             if len(errors_list) > 2:
-                for i in range(len(errors_list)-1):
+                for i in range(len(errors_list) - 1):
                     self.graph.create_line(
-                        GRAPH_SIZE[0]/len(errors_list)*i, GRAPH_SIZE[1]-errors_list[i]/max(errors_list)*GRAPH_SIZE[1],
-                        GRAPH_SIZE[0]/len(errors_list)*(i+1), GRAPH_SIZE[1]-errors_list[i+1]/max(errors_list)*GRAPH_SIZE[1],
+                        GRAPH_SIZE[0] / len(errors_list) * i,
+                        GRAPH_SIZE[1] - errors_list[i] / max(errors_list) * GRAPH_SIZE[1],
+                        GRAPH_SIZE[0] / len(errors_list) * (i + 1),
+                        GRAPH_SIZE[1] - errors_list[i + 1] / max(errors_list) * GRAPH_SIZE[1],
                         fill="black",
                         width=1
                     )
@@ -723,13 +748,13 @@ class App(ctk.CTk):
         if self.spinner.running:
             self.after(50, lambda: self.execute_neurons(inputs, outputs, network, errors_list))
         else:
-            #clear prediction
+            # clear prediction
             self.canvas.delete("prediction")
             self.image_item = None
             self.image = None
             self.last_grid = None
 
-            #clear graph
+            # clear graph
             self.graph.delete("all")
 
     def toggle_pause(self):
@@ -808,3 +833,52 @@ class App(ctk.CTk):
         :return: True if it only contains digits (or nothing), so the key is accepted
         """
         return value.isdigit() or value == ""
+
+    # ------------------------------------------------------------------------------------------------------------------
+    # templates (dropdown at the top left)
+    # ------------------------------------------------------------------------------------------------------------------
+
+    def list_templates(self):
+        """
+        Lists the CSV files of the template folder.
+        :return: sorted list of file names (empty if the folder does not exist)
+        """
+        try:
+            names = os.listdir(TEMPLATE_DIR)
+        except OSError:
+            return []
+
+        # only CSV files, sorted without looking at the case
+        return sorted((n for n in names if n.lower().endswith(".csv")), key=str.lower)
+
+    def on_template(self, name):
+        """
+        Dropdown: loads the chosen template on the canvas.
+        :param name: file name chosen in the dropdown (for example '-_-.csv')
+        """
+        # put the text back so the same file can be chosen again
+        self.template_menu.set(TEMPLATE_TEXT)
+
+        # nothing to load when the folder is empty (the dropdown only shows the text)
+        if name == TEMPLATE_TEXT:
+            return
+
+        # points cannot be changed while the network is training
+        if self.spinner.running:
+            return
+
+        try:
+            rows = read_csv(os.path.join(TEMPLATE_DIR, name), COLORS)
+        except FileNotFoundError:
+            messagebox.showerror("Invalid Path", "Please enter a valid path.")
+            return
+        except ValueError:
+            messagebox.showerror("Corrupted File", "The file is corrupted or contains invalid data.")
+            return
+
+        # the file is valid: replace the current points
+        for p in self.points:
+            self.canvas.delete(p.item)
+        self.points.clear()
+        for x, y, label in rows:
+            self.create_point(x, y, label)

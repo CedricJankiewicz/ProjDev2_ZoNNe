@@ -7,7 +7,7 @@ def test_network():
     inputs = [[0, 0], [0, 1], [1, 0], [1, 1]]
     outputs = [0, 1, 1, 0]
 
-    network = Network(2)
+    network = Network(2, 5)
     for step in range(100):
         error = network.train(inputs, outputs, 100)
         print("rounds:", (step + 1) * 100, " error:", round(error, 4))

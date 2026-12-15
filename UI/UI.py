@@ -392,25 +392,40 @@ class App(ctk.CTk):
 
         # the entry checks every key pressed with validate_integer: only digits are accepted
         vcmd = (self.register(self.validate_integer), "%P")
+
+        self.iterations_frame = ctk.CTkFrame(self.bottom_bar, height=90, corner_radius=0, fg_color="transparent")
+        self.iterations_frame.pack(side="left", fill="y", padx=10)
+
+        self.iterations_label = ctk.CTkLabel(
+            self.iterations_frame, text="Iterations", text_color=TEXT, fg_color="transparent")
+        self.iterations_label.pack(side="top", pady=(10, 0))
+
         self.iterations_entry = ctk.CTkEntry(
-            self.bottom_bar, width=110, height=44, corner_radius=22,
+            self.iterations_frame, width=110, height=44, corner_radius=22,
             placeholder_text="iterations",
             fg_color=BG, border_color=INACTIVE, text_color=TEXT,
             font=ctk.CTkFont("Segoe UI", 14),
             validate="key",
             validatecommand=vcmd)
         self.iterations_entry.insert(0, int(self.iterations))
-        self.iterations_entry.pack(side="left")
+        self.iterations_entry.pack(side="bottom", pady=(0, 10))
+
+        self.learning_rate_frame = ctk.CTkFrame(self.bottom_bar, height=90, corner_radius=0, fg_color="transparent")
+        self.learning_rate_frame.pack(side="left", fill="y", padx=10)
+
+        self.learning_rate_label = ctk.CTkLabel(
+            self.learning_rate_frame, text="Learning Rate", text_color=TEXT, fg_color="transparent")
+        self.learning_rate_label.pack(side="top", pady=(10, 0))
 
         self.learning_rate_entry = ctk.CTkEntry(
-            self.bottom_bar, width=110, height=44, corner_radius=22,
+            self.learning_rate_frame, width=110, height=44, corner_radius=22,
             placeholder_text = "iterations",
             fg_color=BG, border_color=INACTIVE, text_color=TEXT,
             font=ctk.CTkFont("Segoe UI", 14),
             validate="key",
             validatecommand=vcmd)
         self.learning_rate_entry.insert(0, int(self.learning_rate))
-        self.learning_rate_entry.pack(side="left")
+        self.learning_rate_entry.pack(side="bottom", pady=(0, 10))
 
         self.clear_button = ctk.CTkButton(
             self.bottom_bar, text="clear", width=100, height=44, corner_radius=22,
@@ -433,6 +448,9 @@ class App(ctk.CTk):
         # the widgets packed on the right are placed from the right edge towards the left
         self.spinner = Spinner(self.bottom_bar)
         self.spinner.pack(side="right", padx=20)
+
+        self.iterations_entry.configure(state="disabled" if self.spinner.running else "normal")
+        self.learning_rate_entry.configure(state="disabled" if self.spinner.running else "normal")
 
         self.start_button = ctk.CTkButton(self.bottom_bar, text="start", width=140, height=44, corner_radius=22,
                                           fg_color=ACCENT, hover_color=ACCENT_HOVER,
@@ -685,6 +703,10 @@ class App(ctk.CTk):
             self.spinner.stop()
             self.start_button.configure(text="start")
 
+            # Allows text fields to be accessed outside of training
+            self.iterations_entry.configure(state="normal")
+            self.learning_rate_entry.configure(state="normal")
+
         else:
             # a training cannot start in pause mode
             if self.is_paused: self.toggle_pause()
@@ -695,6 +717,10 @@ class App(ctk.CTk):
 
             self.spinner.start()
             self.start_button.configure(text="stop")
+
+            # Prevents text fields to be accessed during training
+            self.iterations_entry.configure(state="disabled")
+            self.learning_rate_entry.configure(state="disabled")
 
             # convert data for neurones: pixels -> numbers between 0 and 1 (y is flipped: 0 at the bottom)
             inputs = []

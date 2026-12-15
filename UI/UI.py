@@ -466,6 +466,9 @@ class App(ctk.CTk):
             self.image_item = None
             self.image = None
             self.last_grid = None
+            
+            #clear graph
+            self.graph.delete("all")
 
     def toggle_pause(self):
         self.is_paused = not self.is_paused

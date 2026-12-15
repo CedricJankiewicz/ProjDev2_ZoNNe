@@ -372,7 +372,7 @@ class App(ctk.CTk):
         # top bar +1 is a small margin so the lign don't do under the canvas
         self.graph = tk.Canvas(self.top_bar, highlightthickness=0, height=GRAPH_SIZE[1] + 1, width=GRAPH_SIZE[0])
         self.graph.pack(side="right", padx=20)
-
+        
         # dropdown at the top left: it lists the CSV files found in the template folder when the program starts,
         # choosing a file loads it on the canvas
         self.template_menu = ctk.CTkOptionMenu(
@@ -382,6 +382,15 @@ class App(ctk.CTk):
             command=self.on_template)
         self.template_menu.set(TEMPLATE_TEXT)
         self.template_menu.pack(side="left", padx=20)
+        
+        self.is_showing_neurons = ctk.BooleanVar(value=False)
+        self.show_neurons = ctk.CTkSwitch(self.top_bar, text="Show neurons", variable=self.is_showing_neurons, onvalue=True, offvalue=False,
+                                          text_color="black",
+                                          fg_color="gray",
+                                          button_color=ACCENT,
+                                          button_hover_color=ACCENT_HOVER
+                                          )
+        self.show_neurons.pack(side="left", padx=20)
 
         # bottom bar
         self.selector = ColorSelector(self.bottom_bar)
@@ -715,8 +724,41 @@ class App(ctk.CTk):
         :param outputs: label of each point, 0 = blue, 1 = red
         :param network: the Network to train (it keeps its weights between two steps)
         """
+
         # in pause mode the steps continue but nothing is trained or redrawn
         if not self.is_paused:
+            
+            # show the neurons as lines
+            self.canvas.delete("neuron_lines")
+            if self.is_showing_neurons.get():
+                # Draw every hidden neuron's straight line
+                for neuron in network.hidden_neurons:
+                    w1 = neuron.weights[0]
+                    w2 = neuron.weights[1]
+                    b = neuron.bias
+
+                    # calculate a straight ligne on a graph
+                    x1 = 0
+                    x2 = 1
+
+                    y1 = -(w1 * x1 + b) / w2
+                    y2 = -(w1 * x2 + b) / w2
+
+                    # Convert normalized coordinates into canvas pixels
+                    px1 = self.zone_x + x1 * self.zone_w
+                    px2 = self.zone_x + x2 * self.zone_w
+
+                    py1 = self.zone_y + (1 - y1) * self.zone_h
+                    py2 = self.zone_y + (1 - y2) * self.zone_h
+
+                    self.canvas.create_line(
+                        px1, py1,
+                        px2, py2,
+                        fill="black",
+                        width=2,
+                        tags="neuron_lines"
+                    )
+            
             # train the neuron
             error = network.train(
                 inputs,
@@ -767,6 +809,9 @@ class App(ctk.CTk):
 
             # clear graph
             self.graph.delete("all")
+            
+            # clear neuron lines
+            self.canvas.delete("neuron_lines")
 
     def toggle_pause(self):
         """

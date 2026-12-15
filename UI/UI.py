@@ -449,6 +449,9 @@ class App(ctk.CTk):
         self.spinner = Spinner(self.bottom_bar)
         self.spinner.pack(side="right", padx=20)
 
+        self.iterations_entry.configure(state="disabled" if self.spinner.running else "normal")
+        self.learning_rate_entry.configure(state="disabled" if self.spinner.running else "normal")
+
         self.start_button = ctk.CTkButton(self.bottom_bar, text="start", width=140, height=44, corner_radius=22,
                                           fg_color=ACCENT, hover_color=ACCENT_HOVER,
                                           font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.on_start)
@@ -700,6 +703,10 @@ class App(ctk.CTk):
             self.spinner.stop()
             self.start_button.configure(text="start")
 
+            # Allows text fields to be accessed outside of training
+            self.iterations_entry.configure(state="normal")
+            self.learning_rate_entry.configure(state="normal")
+
         else:
             # a training cannot start in pause mode
             if self.is_paused: self.toggle_pause()
@@ -710,6 +717,10 @@ class App(ctk.CTk):
 
             self.spinner.start()
             self.start_button.configure(text="stop")
+
+            # Prevents text fields to be accessed during training
+            self.iterations_entry.configure(state="disabled")
+            self.learning_rate_entry.configure(state="disabled")
 
             # convert data for neurones: pixels -> numbers between 0 and 1 (y is flipped: 0 at the bottom)
             inputs = []

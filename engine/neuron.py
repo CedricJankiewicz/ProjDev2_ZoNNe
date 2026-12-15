@@ -97,13 +97,14 @@ class Network:
     Hidden neurons + one output neuron. The answers of the hidden neurons are the inputs of the output neuron.
     """
 
-    def __init__(self, nb_hidden):
+    def __init__(self, nb_hidden, learning_rate):
         """
         Creates a new network with random weights and biases.
         :param nb_hidden: number of hidden neurons
         """
         # each hidden neuron receives a point
         self.hidden_neurons = []
+        self.learning_rate = learning_rate
         for index in range(nb_hidden):
             self.hidden_neurons.append(Neuron(NB_INPUTS))
 
@@ -207,8 +208,8 @@ class Network:
             for neuron_index in range(len(neurons)):
                 neuron = neurons[neuron_index]
                 for weight_index in range(len(neuron.weights)):
-                    neuron.weights[weight_index] -= LEARNING_RATE * weight_derivatives[neuron_index][weight_index]
-                neuron.bias -= LEARNING_RATE * bias_derivatives[neuron_index]
+                    neuron.weights[weight_index] -= self.learning_rate * weight_derivatives[neuron_index][weight_index]
+                neuron.bias -= self.learning_rate * bias_derivatives[neuron_index]
 
         return self.compute_error(inputs, outputs)
 

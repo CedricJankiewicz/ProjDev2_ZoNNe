@@ -397,6 +397,11 @@ class App(ctk.CTk):
             
         else:
             if self.is_paused: self.toggle_pause()
+            
+            if not self.points:
+                messagebox.showwarning("No points","Place one point before starting.")
+                return
+            
             self.spinner.start()
             self.start_button.configure(text="stop")
 

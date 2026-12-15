@@ -29,4 +29,6 @@ jobs:
       # Step 4: Run tests
       - name: Run pytest
         run: |
-          pytest
+          pytest -s
+        env:
+          PYTHONPATH: ${{ github.workspace }}

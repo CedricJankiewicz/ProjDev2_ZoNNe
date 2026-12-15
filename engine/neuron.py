@@ -35,7 +35,6 @@ import math
 
 # shift used to measure the derivatives, and size of the corrections at each round
 STEP = 0.0001
-LEARNING_RATE = 5
 
 # number of values in a point (x and y)
 NB_INPUTS = 2

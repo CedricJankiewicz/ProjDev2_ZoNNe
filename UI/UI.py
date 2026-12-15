@@ -344,7 +344,8 @@ class App(ctk.CTk):
 
         # number of training rounds done at each step
         self.iterations = 10
-
+        self.learning_rate = 5
+        
         self.top_bar = ctk.CTkFrame(self, height=60, corner_radius=0, fg_color=BAR)
         self.top_bar.pack(side="top", fill="x")
         self.top_bar.pack_propagate(False)
@@ -400,6 +401,16 @@ class App(ctk.CTk):
             validatecommand=vcmd)
         self.iterations_entry.insert(0, int(self.iterations))
         self.iterations_entry.pack(side="left")
+
+        self.learning_rate_entry = ctk.CTkEntry(
+            self.bottom_bar, width=110, height=44, corner_radius=22,
+            placeholder_text = "iterations",
+            fg_color=BG, border_color=INACTIVE, text_color=TEXT,
+            font=ctk.CTkFont("Segoe UI", 14),
+            validate="key",
+            validatecommand=vcmd)
+        self.learning_rate_entry.insert(0, int(self.learning_rate))
+        self.learning_rate_entry.pack(side="left")
 
         self.clear_button = ctk.CTkButton(
             self.bottom_bar, text="clear", width=100, height=44, corner_radius=22,
@@ -693,7 +704,7 @@ class App(ctk.CTk):
                 outputs.append(point.label)
 
             # new network with random weights, as many hidden neurons as the slider says
-            network = Network(self.slider.value)
+            network = Network(self.slider.value, int(self.learning_rate_entry.get()))
             self.execute_neurons(inputs, outputs, network)
 
     def execute_neurons(self, inputs, outputs, network, errors_list=None):

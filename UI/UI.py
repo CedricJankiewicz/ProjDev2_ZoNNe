@@ -32,6 +32,7 @@ import os
 from datetime import datetime
 from .storage import write_csv, read_csv
 from engine.neuron import Network
+from pathlib import Path
 
 # ----------------------------------------------------------------------------------------------------------------------
 
@@ -707,6 +708,9 @@ class App(ctk.CTk):
             self.iterations_entry.configure(state="normal")
             self.learning_rate_entry.configure(state="normal")
 
+            # Saves the current layout and final training solution when a training is stopped
+            self.save_training_history()
+
         else:
             # a training cannot start in pause mode
             if self.is_paused: self.toggle_pause()
@@ -862,6 +866,21 @@ class App(ctk.CTk):
         for p in self.points:
             self.canvas.delete(p.item)
         self.points.clear()
+
+    def save_training_history(self):
+        """
+        Automatically saves the current dot layout and final training solution in the history
+        """
+        timestamp = int(datetime.now().timestamp())
+        history_directory = Path("./history") / str(timestamp)
+        filename = history_directory / f"points_{timestamp}.csv"
+
+        try:
+            history_directory.mkdir(parents=True, exist_ok=True)
+            write_csv(filename, [(p.x, p.y, p.label) for p in self.points])
+
+        except OSError:
+            messagebox.showerror("Invalid Path", "Could not write the file.")
 
     def validate_integer(self, value):
         """

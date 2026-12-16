@@ -1,3 +1,4 @@
+import csv
 import math
 
 """
@@ -33,6 +34,7 @@ from datetime import datetime
 from .storage import write_csv, read_csv
 from engine.neuron import Network
 from pathlib import Path
+import json
 
 # ----------------------------------------------------------------------------------------------------------------------
 
@@ -873,11 +875,16 @@ class App(ctk.CTk):
         """
         timestamp = int(datetime.now().timestamp())
         history_directory = Path("./history") / str(timestamp)
-        filename = history_directory / f"points_{timestamp}.csv"
+        dot_filename = history_directory / f"points_{timestamp}.csv"
+        neuron_filename = history_directory / f"neurones_{timestamp}.json"
 
         try:
             history_directory.mkdir(parents=True, exist_ok=True)
-            write_csv(filename, [(p.x, p.y, p.label) for p in self.points])
+
+            write_csv(dot_filename, [(p.x, p.y, p.label) for p in self.points])
+
+            with open(neuron_filename, "w") as file:
+                json.dump(self.last_grid, file)
 
         except OSError:
             messagebox.showerror("Invalid Path", "Could not write the file.")

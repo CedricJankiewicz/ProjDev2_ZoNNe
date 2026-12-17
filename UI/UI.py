@@ -80,9 +80,11 @@ GRAPH_SIZE = [300, 50]
 
 # folder of the template CSV files: 'template' next to the folder that contains this file
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "template")
+HISTORY_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "history")
 
 # text shown in the dropdown when no template is chosen
 TEMPLATE_TEXT = "templates"
+HISTORY_TEXT = "history"
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -385,6 +387,14 @@ class App(ctk.CTk):
             command=self.on_template)
         self.template_menu.set(TEMPLATE_TEXT)
         self.template_menu.pack(side="left", padx=20)
+
+        self.history_menu = ctk.CTkOptionMenu(
+            self.top_bar, values=self.history_dropdown() or [HISTORY_TEXT], width=180, height=36, corner_radius=18,
+            fg_color=ACCENT, button_color=ACCENT_HOVER, button_hover_color=ACCENT_HOVER,
+            font=ctk.CTkFont("Segoe UI", 14), dropdown_font=ctk.CTkFont("Segoe UI", 14),
+            command=self.on_history)
+        self.history_menu.set(HISTORY_TEXT)
+        self.history_menu.pack(side="left", padx=20)
         
         self.is_showing_neurons = ctk.BooleanVar(value=False)
         self.show_neurons = ctk.CTkSwitch(self.top_bar, text="Show neurons", variable=self.is_showing_neurons, onvalue=True, offvalue=False,
@@ -988,21 +998,18 @@ class App(ctk.CTk):
         for x, y, label in rows:
             self.create_point(x, y, label)
 
-class ToplevelWindow(ctk.CTk):
-    def __init__(self):
-        super().__init__(fg_color=BG)
-        self.title("ZoNNe")
+    def history_dropdown(self):
+        """
+        Lists the CSV files of the template folder.
+        :return: sorted list of file names (empty if the folder does not exist)
+        """
+        try:
+            names = os.listdir(HISTORY_DIR)
+        except OSError:
+            return []
 
-        # Center the window
-        screen_width = self.winfo_screenwidth()
-        screen_height = self.winfo_screenheight()
+        # Reads the directory names within the history directory and makes a list
+        return sorted((datetime.fromtimestamp(int(n)).strftime("%d.%m.%Y %H:%M") for n in names), key=str.lower, reverse=True)
 
-        x = (screen_width - SIZE[0]) // 2
-        y = (screen_height - SIZE[1]) // 2
-
-        self.geometry(f"{SIZE[0]}x{SIZE[1]}+{x}+{y - 40}")
-
-        self.resizable(False, False)
-
-        # list of Point placed by the user
-        self.points = []
+    def on_history(self, name):
+        pass

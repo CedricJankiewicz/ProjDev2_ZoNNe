@@ -461,9 +461,6 @@ class App(ctk.CTk):
         self.spinner = Spinner(self.bottom_bar)
         self.spinner.pack(side="right", padx=20)
 
-        self.iterations_entry.configure(state="disabled" if self.spinner.running else "normal")
-        self.learning_rate_entry.configure(state="disabled" if self.spinner.running else "normal")
-
         self.start_button = ctk.CTkButton(self.bottom_bar, text="start", width=140, height=44, corner_radius=22,
                                           fg_color=ACCENT, hover_color=ACCENT_HOVER,
                                           font=ctk.CTkFont("Segoe UI", 15, "bold"), command=self.on_start)
@@ -990,3 +987,22 @@ class App(ctk.CTk):
         self.points.clear()
         for x, y, label in rows:
             self.create_point(x, y, label)
+
+class ToplevelWindow(ctk.CTk):
+    def __init__(self):
+        super().__init__(fg_color=BG)
+        self.title("ZoNNe")
+
+        # Center the window
+        screen_width = self.winfo_screenwidth()
+        screen_height = self.winfo_screenheight()
+
+        x = (screen_width - SIZE[0]) // 2
+        y = (screen_height - SIZE[1]) // 2
+
+        self.geometry(f"{SIZE[0]}x{SIZE[1]}+{x}+{y - 40}")
+
+        self.resizable(False, False)
+
+        # list of Point placed by the user
+        self.points = []

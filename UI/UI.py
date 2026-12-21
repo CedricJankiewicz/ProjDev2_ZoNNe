@@ -1033,8 +1033,8 @@ class App(ctk.CTk):
         if self.history_window is None or not self.history_window.winfo_exists():
             self.history_window = ToplevelWindow(name, training)
 
-            self.history_window.get_training_neurons()
             self.history_window.get_training_dots()
+            self.history_window.get_training_neurons()
 
 
 class ToplevelWindow(ctk.CTkToplevel):
@@ -1121,8 +1121,6 @@ class ToplevelWindow(ctk.CTkToplevel):
         with open(filename, "r") as file:
             self.grid = json.load(file)
 
-        self.show_prediction(self.grid)
-
 
     def update_zone(self):
         """
@@ -1162,6 +1160,8 @@ class ToplevelWindow(ctk.CTkToplevel):
         # the grid stays behind the points
         self.canvas.tag_lower("grid")
 
+        self.show_prediction(self.grid)
+
 
     def show_prediction(self, grid):
         """
@@ -1186,17 +1186,14 @@ class ToplevelWindow(ctk.CTkToplevel):
         # enlarge each pixel to a whole square of the grid
         self.image = small.zoom(GRID_SIZE)
 
-        # create the image the first time, then only replace its content
-        if self.image_item is None:
-            self.image_item = self.canvas.create_image(
-                self.zone_x,
-                self.zone_y,
-                anchor="nw",
-                image=self.image,
-                tags="prediction"
-            )
+        # create the image
+        self.image_item = self.canvas.create_image(
+            self.zone_x,
+            self.zone_y,
+            anchor="nw",
+            image=self.image,
+            tags="prediction"
+        )
 
-            # the colours stay behind the grid lines and the points
-            self.canvas.tag_lower(self.image_item)
-        else:
-            self.canvas.itemconfig(self.image_item, image=self.image)
+        # the colours stay behind the grid lines and the points
+        self.canvas.tag_lower(self.image_item)

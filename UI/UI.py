@@ -40,6 +40,7 @@ import json
 
 # window size [width, height] in pixels
 SIZE = [1500, 960]
+TOPLEVEL_SIZE = [1500, 810]
 
 # colours of the interface
 BG = "#ffffff"
@@ -80,9 +81,11 @@ GRAPH_SIZE = [300, 50]
 
 # folder of the template CSV files: 'template' next to the folder that contains this file
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "template")
+HISTORY_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "history")
 
 # text shown in the dropdown when no template is chosen
 TEMPLATE_TEXT = "templates"
+HISTORY_TEXT = "history"
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -325,6 +328,8 @@ class App(ctk.CTk):
 
         self.resizable(False, False)
 
+        self.history_window = None
+
         # list of Point placed by the user
         self.points = []
 
@@ -355,7 +360,7 @@ class App(ctk.CTk):
 
         self.canvas = tk.Canvas(self, bg=CANVAS_BG, highlightthickness=1, highlightbackground=CANVAS_BORDER,
                                 cursor="crosshair")
-        self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=(0, 15))
+        self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=15)
 
         self.bottom_bar = ctk.CTkFrame(self, height=90, corner_radius=0, fg_color=BAR)
         self.bottom_bar.pack(side="bottom", fill="x")
@@ -385,6 +390,14 @@ class App(ctk.CTk):
             command=self.on_template)
         self.template_menu.set(TEMPLATE_TEXT)
         self.template_menu.pack(side="left", padx=20)
+
+        self.history_menu = ctk.CTkOptionMenu(
+            self.top_bar, values=self.history_dropdown() or [HISTORY_TEXT], width=180, height=36, corner_radius=18,
+            fg_color=ACCENT, button_color=ACCENT_HOVER, button_hover_color=ACCENT_HOVER,
+            font=ctk.CTkFont("Segoe UI", 14), dropdown_font=ctk.CTkFont("Segoe UI", 14),
+            command=self.on_history)
+        self.history_menu.set(HISTORY_TEXT)
+        self.history_menu.pack(side="left", padx=20)
         
         self.is_showing_neurons = ctk.BooleanVar(value=False)
         self.show_neurons = ctk.CTkSwitch(self.top_bar, text="Show neurons", variable=self.is_showing_neurons, onvalue=True, offvalue=False,
@@ -460,9 +473,6 @@ class App(ctk.CTk):
         # the widgets packed on the right are placed from the right edge towards the left
         self.spinner = Spinner(self.bottom_bar)
         self.spinner.pack(side="right", padx=20)
-
-        self.iterations_entry.configure(state="disabled" if self.spinner.running else "normal")
-        self.learning_rate_entry.configure(state="disabled" if self.spinner.running else "normal")
 
         self.start_button = ctk.CTkButton(self.bottom_bar, text="start", width=140, height=44, corner_radius=22,
                                           fg_color=ACCENT, hover_color=ACCENT_HOVER,
@@ -925,14 +935,16 @@ class App(ctk.CTk):
 
         try:
             history_directory.mkdir(parents=True, exist_ok=True)
-
             write_csv(dot_filename, [(p.x, p.y, p.label) for p in self.points])
 
             with open(neuron_filename, "w") as file:
                 json.dump(self.last_grid, file)
 
+            self.history_menu.configure(values=self.history_dropdown())
+
         except OSError:
             messagebox.showerror("Invalid Path", "Could not write the file.")
+
 
     def validate_integer(self, value):
         """
@@ -958,6 +970,7 @@ class App(ctk.CTk):
 
         # only CSV files, sorted without looking at the case
         return sorted((n for n in names if n.lower().endswith(".csv")), key=str.lower)
+
 
     def on_template(self, name):
         """
@@ -990,3 +1003,214 @@ class App(ctk.CTk):
         self.points.clear()
         for x, y, label in rows:
             self.create_point(x, y, label)
+
+
+    def history_dropdown(self):
+        """
+        Lists the CSV files of the template folder.
+        :return: sorted list of file names (empty if the folder does not exist)
+        """
+        try:
+            names = os.listdir(HISTORY_DIR)
+        except OSError:
+            return []
+
+        # Reads the directory names within the history directory and makes a list
+        return sorted((datetime.fromtimestamp(int(n)).strftime("%d.%m.%Y %H:%M:%S") for n in names), key=str.lower, reverse=True)
+
+
+    def on_history(self, name):
+        """
+        Dropdown: loads the chosen template on the canvas.
+        :param name: training date chosen in the dropdown
+        """
+        # put the text back so the same file can be chosen again
+        self.history_menu.set(HISTORY_TEXT)
+        selected_training = int(datetime.strptime(name, "%d.%m.%Y %H:%M:%S").timestamp())
+        self.open_toplevel(name, selected_training)
+
+
+    def open_toplevel(self, name, training):
+        if self.history_window is None or not self.history_window.winfo_exists():
+            self.history_window = ToplevelWindow(name, training)
+
+            # Forces the toplevel window to be on top and focused
+            self.history_window.attributes("-topmost", True)
+            self.history_window.after(200, lambda: self.history_window.attributes("-topmost", False))
+            self.history_window.focus_force()
+
+            # Loads training dots and neurons
+            self.history_window.get_training_dots()
+            self.history_window.get_training_neurons()
+
+
+class ToplevelWindow(ctk.CTkToplevel):
+    def __init__(self, training_date, training):
+        super().__init__(fg_color=BG)
+        self.title(f"ZoNNe - Training {training_date}")
+
+        # Center the window
+        screen_width = self.winfo_screenwidth()
+        screen_height = self.winfo_screenheight()
+
+        x = (screen_width - TOPLEVEL_SIZE[0]) // 2
+        y = (screen_height - TOPLEVEL_SIZE[1]) // 2
+
+        self.geometry(f"{TOPLEVEL_SIZE[0]}x{TOPLEVEL_SIZE[1]}+{x}+{y - 40}")
+
+        self.resizable(False, False)
+
+        # list of Point placed by the user
+        self.points = []
+        self.training = training
+
+        # coloured image of the prediction, and its id on the canvas (None = nothing displayed)
+        self.image_item = None
+        self.image = None
+
+        # last grid of answers received, to redraw it if the zone is redrawn
+        self.grid = None
+
+        # size of the grid in squares, and position and size of the zone in pixels
+        self.cols = self.rows = 0
+        self.zone_x = self.zone_y = MARGIN
+        self.zone_w = self.zone_h = 0
+
+        self.canvas = tk.Canvas(self, bg=CANVAS_BG, highlightthickness=1, highlightbackground=CANVAS_BORDER)
+        self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=15)
+
+        # the grid is redrawn each time the canvas changes size
+        self.canvas.bind("<Configure>", lambda e: self.draw_zone())
+
+
+    def create_point(self, x, y, label):
+        """
+        Draws a point on the canvas and stores it in self.points.
+        :param x: x position in pixels
+        :param y: y position in pixels
+        :param label: 0 = blue, 1 = red
+        :return: the Point created
+        """
+        r = POINT_RADIUS
+        item = self.canvas.create_oval(x - r, y - r, x + r, y + r,
+                                       fill=COLORS[label], outline=POINT_OUTLINE)
+        p = Point(x, y, label, item)
+        self.points.append(p)
+
+        return p
+
+
+    def get_training_dots(self):
+        """
+        Loads the dots used for the selected training
+        """
+        try:
+            rows = read_csv(os.path.join(HISTORY_DIR, f"{self.training}", f"points_{self.training}.csv"), COLORS)
+        except FileNotFoundError:
+            messagebox.showerror("Invalid Path", "Please enter a valid path.")
+            return
+        except ValueError:
+            messagebox.showerror("Corrupted File", "The file is corrupted or contains invalid data.")
+            return
+
+        for x, y, label in rows:
+            self.create_point(x, y, label)
+
+
+    def get_training_neurons(self):
+        """
+        Loads the neurons used for the selected training
+        :return:
+        """
+        history_directory = Path("./history") / str(self.training)
+        filename = history_directory / f"neurones_{self.training}.json"
+
+        try:
+            with open(filename, "r") as file:
+                self.grid = json.load(file)
+
+        except FileNotFoundError:
+            messagebox.showerror("File Not Found", "The neurons file could not be found.")
+
+        except json.JSONDecodeError:
+            messagebox.showerror("Invalid File", "The neurons file contains invalid JSON.")
+
+        except OSError:
+            messagebox.showerror("Read Error", "Could not read the neurons file.")
+
+
+    def update_zone(self):
+        """
+        Fits a whole number of squares in the canvas and centres the zone.
+        """
+        w = self.canvas.winfo_width()
+        h = self.canvas.winfo_height()
+
+        # number of whole squares that fit, keeping a margin on each side (at least one square)
+        self.cols = max(1, (w - 2 * MARGIN) // GRID_SIZE)
+        self.rows = max(1, (h - 2 * MARGIN) // GRID_SIZE)
+        self.zone_w = self.cols * GRID_SIZE
+        self.zone_h = self.rows * GRID_SIZE
+
+        # the space that is left is shared equally on both sides
+        self.zone_x = (w - self.zone_w) // 2
+        self.zone_y = (h - self.zone_h) // 2
+
+
+    def draw_zone(self):
+        """
+        Draws the square grid lines, snapped to whole squares.
+        """
+        self.update_zone()
+
+        x0, y0 = self.zone_x, self.zone_y
+        x1, y1 = x0 + self.zone_w, y0 + self.zone_h
+
+        # vertical lines, then horizontal lines (one more line than squares to close the grid)
+        for i in range(self.cols + 1):
+            x = x0 + i * GRID_SIZE
+            self.canvas.create_line(x, y0, x, y1, fill=GRID_LINE, tags="grid")
+        for j in range(self.rows + 1):
+            y = y0 + j * GRID_SIZE
+            self.canvas.create_line(x0, y, x1, y, fill=GRID_LINE, tags="grid")
+
+        # the grid stays behind the points
+        self.canvas.tag_lower("grid")
+
+        self.show_prediction(self.grid)
+
+
+    def show_prediction(self, grid):
+        """
+        Colours every square with the answer of the network.
+        :param grid: grid[row][column], numbers between 0 and 1 (grid[0][0] = top left square)
+        """
+        # small image with one pixel per square
+        small = tk.PhotoImage(
+            master=self.canvas,
+            width=self.cols,
+            height=self.rows
+        )
+
+        # one text per row: '{colour colour ...}', the format expected by PhotoImage.put
+        rows = [
+            "{" + " ".join(value_to_color(v) for v in line) + "}"
+            for line in grid
+        ]
+
+        small.put(" ".join(rows))
+
+        # enlarge each pixel to a whole square of the grid
+        self.image = small.zoom(GRID_SIZE)
+
+        # create the image
+        self.image_item = self.canvas.create_image(
+            self.zone_x,
+            self.zone_y,
+            anchor="nw",
+            image=self.image,
+            tags="prediction"
+        )
+
+        # the colours stay behind the grid lines and the points
+        self.canvas.tag_lower(self.image_item)

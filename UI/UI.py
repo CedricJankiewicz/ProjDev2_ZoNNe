@@ -360,7 +360,7 @@ class App(ctk.CTk):
 
         self.canvas = tk.Canvas(self, bg=CANVAS_BG, highlightthickness=1, highlightbackground=CANVAS_BORDER,
                                 cursor="crosshair")
-        self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=(0, 15))
+        self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=15)
 
         self.bottom_bar = ctk.CTkFrame(self, height=90, corner_radius=0, fg_color=BAR)
         self.bottom_bar.pack(side="bottom", fill="x")
@@ -491,9 +491,6 @@ class App(ctk.CTk):
             command=self.toggle_pause
         )
         self.pause_button.pack(side="right")
-
-        print(self.canvas.winfo_width())
-        print(self.canvas.winfo_height())
 
     # ------------------------------------------------------------------------------------------------------------------
     # the grid (one rectangle per square)
@@ -1030,7 +1027,6 @@ class App(ctk.CTk):
     def open_toplevel(self, name, training):
         if self.history_window is None or not self.history_window.winfo_exists():
             self.history_window = ToplevelWindow(name, training)
-            self.history_window.draw_zone()
 
 class ToplevelWindow(ctk.CTkToplevel):
     def __init__(self, training_date, training):
@@ -1065,7 +1061,10 @@ class ToplevelWindow(ctk.CTkToplevel):
         self.zone_w = self.zone_h = 0
 
         self.canvas = tk.Canvas(self, bg=CANVAS_BG, highlightthickness=1, highlightbackground=CANVAS_BORDER)
-        self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=(0, 15))
+        self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=15)
+
+        # the grid is redrawn each time the canvas changes size
+        self.canvas.bind("<Configure>", lambda e: self.draw_zone())
 
     def get_training_dots(self, name):
         try:
@@ -1101,15 +1100,14 @@ class ToplevelWindow(ctk.CTkToplevel):
         self.zone_x = (w - self.zone_w) // 2
         self.zone_y = (h - self.zone_h) // 2
 
+        print(self.canvas.winfo_width(), self.canvas.winfo_height())
+
     def draw_zone(self):
         """
         Draws the square grid lines, snapped to whole squares.
         """
         self.update_zone()
 
-        # remove the old grid and the old prediction (the zone may have changed size)
-        self.canvas.delete("grid", "prediction")
-        self.image_item = None
         x0, y0 = self.zone_x, self.zone_y
         x1, y1 = x0 + self.zone_w, y0 + self.zone_h
 

@@ -2,21 +2,23 @@
 File name: network.py
 Author: Jason Roger Marc Edmonds
 Created: 07.12.26
-Last modified: 07.12.26
-Version: 1.0
+Last modified: 21.12.26
+Version: 1.1
 
 Neural network with one hidden layer, trained to classify points into two colours (0 = blue, 1 = red).
 
 How it works:
     - each hidden neuron receives the point [x, y] and answers a number between 0 and 1 (its own straight line);
     - the output neuron receives the answers of the hidden neurons and gives the final answer.
-    Training measures the derivative of the error for every weight and bias of every neuron
-    (shift it a little, measure the error, put it back), then corrects them all at once.
+    Training computes the derivative of the error for every weight and bias of every neuron with backpropagation
+    (chain rule, one pass per point), then corrects them all at once.
+    compute_derivatives (shift every setting and measure the error) gives the same result, much slower:
+    it is kept to check the backpropagation.
 
 Usage from the UI:
     from engine.network import Network
 
-    network = Network(nb_hidden)                        # new network, random weights
+    network = Network(nb_hidden, learning_rate)         # new network, random weights
     error = network.train(inputs, outputs, nb_rounds)   # a few training rounds, returns the current error
     grid = network.predict_grid(nb_rows, nb_columns)    # answer for every cell of the area
 
@@ -26,14 +28,13 @@ Usage from the UI:
               below 0.5 = blue, above 0.5 = red
 
     The network keeps its weights between two calls of train: calling it again continues the training.
-    Measuring every derivative one by one is slow with many neurons and points: keep nb_rounds small (5 to 20).
 """
 # ----------------------------------------------------------------------------------------------------------------------
 
 import random
 import math
 
-# shift used to measure the derivatives, and size of the corrections at each round
+# shift used to measure the derivatives in compute_derivatives
 STEP = 0.0001
 
 # number of values in a point (x and y)
@@ -100,10 +101,12 @@ class Network:
         """
         Creates a new network with random weights and biases.
         :param nb_hidden: number of hidden neurons
+        :param learning_rate: size of the corrections at each training round
         """
+        self.learning_rate = learning_rate
+
         # each hidden neuron receives a point
         self.hidden_neurons = []
-        self.learning_rate = learning_rate
         for index in range(nb_hidden):
             self.hidden_neurons.append(Neuron(NB_INPUTS))
 
@@ -149,7 +152,8 @@ class Network:
 
     def compute_derivatives(self, inputs, outputs):
         """
-        Measures the derivative of the error for every weight and bias of every neuron.
+        Measures the derivative of the error for every weight and bias of every neuron (slow, used to check
+        compute_derivatives_backprop).
         Each setting is shifted, the error measured, then the setting is put back: the network is unchanged.
         :param inputs: list of points
         :param outputs: expected colour of each point
@@ -186,6 +190,71 @@ class Network:
 
         return base_error, weight_derivatives, bias_derivatives
 
+    def compute_derivatives_backprop(self, inputs, outputs):
+        """
+        Same result as compute_derivatives, computed with the chain rule in one pass per point (backpropagation).
+        For each setting: derivative = (how much z moves when the setting moves)
+                                       x (how much the answer moves when z moves)
+                                       x (how much the error moves when the answer moves)
+        :param inputs: list of points
+        :param outputs: expected colour of each point
+        :return: the current error, the weight derivatives, the bias derivatives (same format as compute_derivatives)
+        """
+        nb_points = len(inputs)
+        neurons = self.all_neurons()
+        # the output neuron is the last one of the list
+        output_index = len(neurons) - 1
+
+        # every derivative starts at 0, then each point adds its share
+        weight_derivatives = []
+        bias_derivatives = []
+        for neuron_index in range(len(neurons)):
+            weight_derivatives.append([])
+            for weight_index in range(len(neurons[neuron_index].weights)):
+                weight_derivatives[neuron_index].append(0.0)
+            bias_derivatives.append(0.0)
+
+        for point_index in range(nb_points):
+            point = inputs[point_index]
+            expected = outputs[point_index]
+
+            # same as predict, but the hidden answers are kept
+            hidden_answers = []
+            for hidden_index in range(len(self.hidden_neurons)):
+                hidden_answers.append(self.hidden_neurons[hidden_index].predict(point))
+            answer = self.output_neuron.predict(hidden_answers)
+
+            # --- output neuron ---
+            # how much the error moves when the answer moves (divided by nb_points: the error is a mean)
+            error_slope = 2 * (answer - expected) / nb_points
+            # how much the answer moves when z moves (derivative of the sigmoid)
+            sigmoid_slope = answer * (1 - answer)
+            # how much the error moves when z of the output neuron moves
+            output_signal = error_slope * sigmoid_slope
+
+            # z moves by the hidden answer that the weight multiplies
+            for weight_index in range(len(self.output_neuron.weights)):
+                weight_derivatives[output_index][weight_index] += output_signal * hidden_answers[weight_index]
+            # z moves by 1 when the bias moves by 1
+            bias_derivatives[output_index] += output_signal
+
+            # --- hidden neurons ---
+            for hidden_index in range(len(self.hidden_neurons)):
+                hidden_answer = hidden_answers[hidden_index]
+                # how much the error moves when z of this hidden neuron moves:
+                # output_signal x (z of the output moves by its weight) x (derivative of the sigmoid of this neuron)
+                hidden_signal = (output_signal * self.output_neuron.weights[hidden_index]
+                                 * hidden_answer * (1 - hidden_answer))
+
+                # z moves by the value of the point that the weight multiplies (x or y)
+                for weight_index in range(len(self.hidden_neurons[hidden_index].weights)):
+                    weight_derivatives[hidden_index][weight_index] += hidden_signal * point[weight_index]
+                # z moves by 1 when the bias moves by 1
+                bias_derivatives[hidden_index] += hidden_signal
+
+        base_error = self.compute_error(inputs, outputs)
+        return base_error, weight_derivatives, bias_derivatives
+
     def train(self, inputs, outputs, nb_rounds):
         """
         Trains the network for a few rounds, starting from its current weights and biases.
@@ -200,8 +269,8 @@ class Network:
 
         neurons = self.all_neurons()
         for round_number in range(nb_rounds):
-            # 1. measure every derivative on the same state of the network
-            base_error, weight_derivatives, bias_derivatives = self.compute_derivatives(inputs, outputs)
+            # 1. compute every derivative on the same state of the network
+            base_error, weight_derivatives, bias_derivatives = self.compute_derivatives_backprop(inputs, outputs)
 
             # 2. correct every weight and bias of every neuron
             for neuron_index in range(len(neurons)):
@@ -233,12 +302,53 @@ class Network:
 
 # ----------------------------------------------------------------------------------------------------------------------
 
-# quick test, only runs when this file is launched directly (not when the UI imports it)
+# quick tests, only run when this file is launched directly (not when the UI imports it)
 if __name__ == "__main__":
     # XOR: [0, 0] and [1, 1] are blue, [0, 1] and [1, 0] are red
     inputs = [[0, 0], [0, 1], [1, 0], [1, 1]]
     outputs = [0, 1, 1, 0]
 
+    # --- test 1: backpropagation gives the same derivatives as the shift method ---
+    random.seed(1)
+    network = Network(3, 5)
+    error_shift, weights_shift, biases_shift = network.compute_derivatives(inputs, outputs)
+    error_backprop, weights_backprop, biases_backprop = network.compute_derivatives_backprop(inputs, outputs)
+
+    # biggest gap between the two methods, over every weight and bias
+    biggest_gap = 0
+    for neuron_index in range(len(weights_shift)):
+        for weight_index in range(len(weights_shift[neuron_index])):
+            gap = abs(weights_shift[neuron_index][weight_index] - weights_backprop[neuron_index][weight_index])
+            biggest_gap = max(biggest_gap, gap)
+        gap = abs(biases_shift[neuron_index] - biases_backprop[neuron_index])
+        biggest_gap = max(biggest_gap, gap)
+
+    # the shift method is only an approximation: a gap below 0.0001 means the same result
+    if biggest_gap < 0.0001:
+        print("test 1 OK   : same derivatives (biggest gap:", f"{biggest_gap:.8f})")
+    else:
+        print("test 1 FAIL : derivatives differ (biggest gap:", f"{biggest_gap:.8f})")
+
+    # --- test 2: with a fixed seed, the error decreases at every step of the training ---
+    random.seed(0)
+    network = Network(2, 5)
+    errors = []
+    for step in range(20):
+        errors.append(network.train(inputs, outputs, 100))
+
+    always_decreasing = True
+    for index in range(1, len(errors)):
+        if errors[index] > errors[index - 1]:
+            always_decreasing = False
+
+    if always_decreasing and errors[-1] < 0.01:
+        print("test 2 OK   : error decreases from", round(errors[0], 4), "to", round(errors[-1], 4))
+    else:
+        print("test 2 FAIL : error goes from", round(errors[0], 4), "to", round(errors[-1], 4))
+
+    # --- visual XOR test: random start, error and final answers ---
+    print()
+    random.seed()
     network = Network(2, 5)
     for step in range(20):
         error = network.train(inputs, outputs, 100)

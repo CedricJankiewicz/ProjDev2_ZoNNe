@@ -1027,6 +1027,7 @@ class App(ctk.CTk):
     def open_toplevel(self, name, training):
         if self.history_window is None or not self.history_window.winfo_exists():
             self.history_window = ToplevelWindow(name, training)
+            self.history_window.get_training_dots()
 
 class ToplevelWindow(ctk.CTkToplevel):
     def __init__(self, training_date, training):
@@ -1066,9 +1067,30 @@ class ToplevelWindow(ctk.CTkToplevel):
         # the grid is redrawn each time the canvas changes size
         self.canvas.bind("<Configure>", lambda e: self.draw_zone())
 
-    def get_training_dots(self, name):
+    def create_point(self, x, y, label):
+        """
+        Draws a point on the canvas and stores it in self.points.
+        :param x: x position in pixels
+        :param y: y position in pixels
+        :param label: 0 = blue, 1 = red
+        :return: the Point created
+        """
+        r = POINT_RADIUS
+        item = self.canvas.create_oval(x - r, y - r, x + r, y + r,
+                                       fill=COLORS[label], outline=POINT_OUTLINE)
+        p = Point(x, y, label, item)
+        self.points.append(p)
+
+        return p
+
+    def get_training_dots(self):
+        """
+        Dropdown: loads the chosen template on the canvas.
+        :param name: file name chosen in the dropdown (for example '-_-.csv')
+        """
+
         try:
-            rows = read_csv(os.path.join(HISTORY_DIR, name), COLORS)
+            rows = read_csv(os.path.join(HISTORY_DIR, f"{self.training}", f"points_{self.training}.csv"), COLORS)
         except FileNotFoundError:
             messagebox.showerror("Invalid Path", "Please enter a valid path.")
             return
@@ -1076,9 +1098,10 @@ class ToplevelWindow(ctk.CTkToplevel):
             messagebox.showerror("Corrupted File", "The file is corrupted or contains invalid data.")
             return
 
-        # the file is valid: place the training points
         for x, y, label in rows:
             self.create_point(x, y, label)
+
+
 
     def get_training_neurons(self):
         pass

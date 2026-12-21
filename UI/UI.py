@@ -1119,8 +1119,18 @@ class ToplevelWindow(ctk.CTkToplevel):
         history_directory = Path("./history") / str(self.training)
         filename = history_directory / f"neurones_{self.training}.json"
 
-        with open(filename, "r") as file:
-            self.grid = json.load(file)
+        try:
+            with open(filename, "r") as file:
+                self.grid = json.load(file)
+                
+        except FileNotFoundError:
+            messagebox.showerror("File Not Found", "The neurons file could not be found.")
+
+        except json.JSONDecodeError:
+            messagebox.showerror("Invalid File", "The neurons file contains invalid JSON.")
+
+        except OSError:
+            messagebox.showerror("Read Error", "Could not read the neurons file.")
 
 
     def update_zone(self):

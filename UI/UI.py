@@ -935,11 +935,12 @@ class App(ctk.CTk):
 
         try:
             history_directory.mkdir(parents=True, exist_ok=True)
-
             write_csv(dot_filename, [(p.x, p.y, p.label) for p in self.points])
 
             with open(neuron_filename, "w") as file:
                 json.dump(self.last_grid, file)
+
+            self.history_menu.configure(values=self.history_dropdown())
 
         except OSError:
             messagebox.showerror("Invalid Path", "Could not write the file.")

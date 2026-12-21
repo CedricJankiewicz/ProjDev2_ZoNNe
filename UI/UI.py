@@ -944,6 +944,7 @@ class App(ctk.CTk):
         except OSError:
             messagebox.showerror("Invalid Path", "Could not write the file.")
 
+
     def validate_integer(self, value):
         """
         Checks the text typed in the iterations entry.
@@ -968,6 +969,7 @@ class App(ctk.CTk):
 
         # only CSV files, sorted without looking at the case
         return sorted((n for n in names if n.lower().endswith(".csv")), key=str.lower)
+
 
     def on_template(self, name):
         """
@@ -1001,6 +1003,7 @@ class App(ctk.CTk):
         for x, y, label in rows:
             self.create_point(x, y, label)
 
+
     def history_dropdown(self):
         """
         Lists the CSV files of the template folder.
@@ -1014,6 +1017,7 @@ class App(ctk.CTk):
         # Reads the directory names within the history directory and makes a list
         return sorted((datetime.fromtimestamp(int(n)).strftime("%d.%m.%Y %H:%M:%S") for n in names), key=str.lower, reverse=True)
 
+
     def on_history(self, name):
         """
         Dropdown: loads the chosen template on the canvas.
@@ -1024,10 +1028,14 @@ class App(ctk.CTk):
         selected_training = int(datetime.strptime(name, "%d.%m.%Y %H:%M:%S").timestamp())
         self.open_toplevel(name, selected_training)
 
+
     def open_toplevel(self, name, training):
         if self.history_window is None or not self.history_window.winfo_exists():
             self.history_window = ToplevelWindow(name, training)
+
+            self.history_window.get_training_neurons()
             self.history_window.get_training_dots()
+
 
 class ToplevelWindow(ctk.CTkToplevel):
     def __init__(self, training_date, training):
@@ -1067,6 +1075,7 @@ class ToplevelWindow(ctk.CTkToplevel):
         # the grid is redrawn each time the canvas changes size
         self.canvas.bind("<Configure>", lambda e: self.draw_zone())
 
+
     def create_point(self, x, y, label):
         """
         Draws a point on the canvas and stores it in self.points.
@@ -1083,12 +1092,11 @@ class ToplevelWindow(ctk.CTkToplevel):
 
         return p
 
+
     def get_training_dots(self):
         """
-        Dropdown: loads the chosen template on the canvas.
-        :param name: file name chosen in the dropdown (for example '-_-.csv')
+        Loads the dots used for the selected training
         """
-
         try:
             rows = read_csv(os.path.join(HISTORY_DIR, f"{self.training}", f"points_{self.training}.csv"), COLORS)
         except FileNotFoundError:
@@ -1102,9 +1110,19 @@ class ToplevelWindow(ctk.CTkToplevel):
             self.create_point(x, y, label)
 
 
-
     def get_training_neurons(self):
-        pass
+        """
+        Loads the neurons used for the selected training
+        :return:
+        """
+        history_directory = Path("./history") / str(self.training)
+        filename = history_directory / f"neurones_{self.training}.json"
+
+        with open(filename, "r") as file:
+            self.grid = json.load(file)
+
+        self.show_prediction(self.grid)
+
 
     def update_zone(self):
         """
@@ -1123,7 +1141,6 @@ class ToplevelWindow(ctk.CTkToplevel):
         self.zone_x = (w - self.zone_w) // 2
         self.zone_y = (h - self.zone_h) // 2
 
-        print(self.canvas.winfo_width(), self.canvas.winfo_height())
 
     def draw_zone(self):
         """
@@ -1145,12 +1162,12 @@ class ToplevelWindow(ctk.CTkToplevel):
         # the grid stays behind the points
         self.canvas.tag_lower("grid")
 
+
     def show_prediction(self, grid):
         """
         Colours every square with the answer of the network.
         :param grid: grid[row][column], numbers between 0 and 1 (grid[0][0] = top left square)
         """
-
         # small image with one pixel per square
         small = tk.PhotoImage(
             master=self.canvas,

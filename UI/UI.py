@@ -1034,6 +1034,12 @@ class App(ctk.CTk):
         if self.history_window is None or not self.history_window.winfo_exists():
             self.history_window = ToplevelWindow(name, training)
 
+            # Forces the toplevel window to be on top and focused
+            self.history_window.attributes("-topmost", True)
+            self.history_window.after(200, lambda: self.history_window.attributes("-topmost", False))
+            self.history_window.focus_force()
+
+            # Loads training dots and neurons
             self.history_window.get_training_dots()
             self.history_window.get_training_neurons()
 
@@ -1122,7 +1128,7 @@ class ToplevelWindow(ctk.CTkToplevel):
         try:
             with open(filename, "r") as file:
                 self.grid = json.load(file)
-                
+
         except FileNotFoundError:
             messagebox.showerror("File Not Found", "The neurons file could not be found.")
 

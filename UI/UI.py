@@ -40,6 +40,7 @@ import json
 
 # window size [width, height] in pixels
 SIZE = [1500, 960]
+TOPLEVEL_SIZE = [1500, 810]
 
 # colours of the interface
 BG = "#ffffff"
@@ -327,6 +328,8 @@ class App(ctk.CTk):
 
         self.resizable(False, False)
 
+        self.history_window = None
+
         # list of Point placed by the user
         self.points = []
 
@@ -488,6 +491,9 @@ class App(ctk.CTk):
             command=self.toggle_pause
         )
         self.pause_button.pack(side="right")
+
+        print(self.canvas.winfo_width())
+        print(self.canvas.winfo_height())
 
     # ------------------------------------------------------------------------------------------------------------------
     # the grid (one rectangle per square)
@@ -1009,7 +1015,150 @@ class App(ctk.CTk):
             return []
 
         # Reads the directory names within the history directory and makes a list
-        return sorted((datetime.fromtimestamp(int(n)).strftime("%d.%m.%Y %H:%M") for n in names), key=str.lower, reverse=True)
+        return sorted((datetime.fromtimestamp(int(n)).strftime("%d.%m.%Y %H:%M:%S") for n in names), key=str.lower, reverse=True)
 
     def on_history(self, name):
+        """
+        Dropdown: loads the chosen template on the canvas.
+        :param name: training date chosen in the dropdown
+        """
+        # put the text back so the same file can be chosen again
+        self.history_menu.set(HISTORY_TEXT)
+        selected_training = int(datetime.strptime(name, "%d.%m.%Y %H:%M:%S").timestamp())
+        self.open_toplevel(name, selected_training)
+
+    def open_toplevel(self, name, training):
+        if self.history_window is None or not self.history_window.winfo_exists():
+            self.history_window = ToplevelWindow(name, training)
+            self.history_window.draw_zone()
+
+class ToplevelWindow(ctk.CTkToplevel):
+    def __init__(self, training_date, training):
+        super().__init__(fg_color=BG)
+        self.title(f"ZoNNe - Training {training_date}")
+
+        # Center the window
+        screen_width = self.winfo_screenwidth()
+        screen_height = self.winfo_screenheight()
+
+        x = (screen_width - TOPLEVEL_SIZE[0]) // 2
+        y = (screen_height - TOPLEVEL_SIZE[1]) // 2
+
+        self.geometry(f"{TOPLEVEL_SIZE[0]}x{TOPLEVEL_SIZE[1]}+{x}+{y - 40}")
+
+        self.resizable(False, False)
+
+        # list of Point placed by the user
+        self.points = []
+        self.training = training
+
+        # coloured image of the prediction, and its id on the canvas (None = nothing displayed)
+        self.image_item = None
+        self.image = None
+
+        # last grid of answers received, to redraw it if the zone is redrawn
+        self.grid = None
+
+        # size of the grid in squares, and position and size of the zone in pixels
+        self.cols = self.rows = 0
+        self.zone_x = self.zone_y = MARGIN
+        self.zone_w = self.zone_h = 0
+
+        self.canvas = tk.Canvas(self, bg=CANVAS_BG, highlightthickness=1, highlightbackground=CANVAS_BORDER)
+        self.canvas.pack(side="top", fill="both", expand=True, padx=15, pady=(0, 15))
+
+    def get_training_dots(self, name):
+        try:
+            rows = read_csv(os.path.join(HISTORY_DIR, name), COLORS)
+        except FileNotFoundError:
+            messagebox.showerror("Invalid Path", "Please enter a valid path.")
+            return
+        except ValueError:
+            messagebox.showerror("Corrupted File", "The file is corrupted or contains invalid data.")
+            return
+
+        # the file is valid: place the training points
+        for x, y, label in rows:
+            self.create_point(x, y, label)
+
+    def get_training_neurons(self):
         pass
+
+    def update_zone(self):
+        """
+        Fits a whole number of squares in the canvas and centres the zone.
+        """
+        w = self.canvas.winfo_width()
+        h = self.canvas.winfo_height()
+
+        # number of whole squares that fit, keeping a margin on each side (at least one square)
+        self.cols = max(1, (w - 2 * MARGIN) // GRID_SIZE)
+        self.rows = max(1, (h - 2 * MARGIN) // GRID_SIZE)
+        self.zone_w = self.cols * GRID_SIZE
+        self.zone_h = self.rows * GRID_SIZE
+
+        # the space that is left is shared equally on both sides
+        self.zone_x = (w - self.zone_w) // 2
+        self.zone_y = (h - self.zone_h) // 2
+
+    def draw_zone(self):
+        """
+        Draws the square grid lines, snapped to whole squares.
+        """
+        self.update_zone()
+
+        # remove the old grid and the old prediction (the zone may have changed size)
+        self.canvas.delete("grid", "prediction")
+        self.image_item = None
+        x0, y0 = self.zone_x, self.zone_y
+        x1, y1 = x0 + self.zone_w, y0 + self.zone_h
+
+        # vertical lines, then horizontal lines (one more line than squares to close the grid)
+        for i in range(self.cols + 1):
+            x = x0 + i * GRID_SIZE
+            self.canvas.create_line(x, y0, x, y1, fill=GRID_LINE, tags="grid")
+        for j in range(self.rows + 1):
+            y = y0 + j * GRID_SIZE
+            self.canvas.create_line(x0, y, x1, y, fill=GRID_LINE, tags="grid")
+
+        # the grid stays behind the points
+        self.canvas.tag_lower("grid")
+
+    def show_prediction(self, grid):
+        """
+        Colours every square with the answer of the network.
+        :param grid: grid[row][column], numbers between 0 and 1 (grid[0][0] = top left square)
+        """
+
+        # small image with one pixel per square
+        small = tk.PhotoImage(
+            master=self.canvas,
+            width=self.cols,
+            height=self.rows
+        )
+
+        # one text per row: '{colour colour ...}', the format expected by PhotoImage.put
+        rows = [
+            "{" + " ".join(value_to_color(v) for v in line) + "}"
+            for line in grid
+        ]
+
+        small.put(" ".join(rows))
+
+        # enlarge each pixel to a whole square of the grid
+        self.image = small.zoom(GRID_SIZE)
+
+        # create the image the first time, then only replace its content
+        if self.image_item is None:
+            self.image_item = self.canvas.create_image(
+                self.zone_x,
+                self.zone_y,
+                anchor="nw",
+                image=self.image,
+                tags="prediction"
+            )
+
+            # the colours stay behind the grid lines and the points
+            self.canvas.tag_lower(self.image_item)
+        else:
+            self.canvas.itemconfig(self.image_item, image=self.image)

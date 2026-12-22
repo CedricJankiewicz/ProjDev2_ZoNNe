@@ -747,8 +747,9 @@ class App(ctk.CTk):
             # new network with random weights, as many hidden neurons as the slider says
             network = Network(self.slider.value, int(self.learning_rate_entry.get()))
             self.execute_neurons(inputs, outputs, network)
+            
 
-    def execute_neurons(self, inputs, outputs, network, errors_list=None):
+    def execute_neurons(self, inputs, outputs, network, errors_list=None, neurons_recording=None):
         """
         One step of the training: trains the network, shows its answer, then calls itself again after 50 ms.
         The window stays usable between two steps (a loop with 'after' does not freeze it).
@@ -760,15 +761,28 @@ class App(ctk.CTk):
         # in pause mode the steps continue but nothing is trained or redrawn
         if not self.is_paused:
             
-            # show the neurons as lines
-            self.canvas.delete("neuron_lines")
-            if self.is_showing_neurons.get():
-                # Draw every hidden neuron's straight line
-                for neuron in network.hidden_neurons:
-                    w1 = neuron.weights[0]
-                    w2 = neuron.weights[1]
-                    b = neuron.bias
+            # innit neurons_recording TODO make it a global variable
+            if neurons_recording is None:
+                neurons_recording = []
 
+            neurons_recording.append([])
+
+            self.canvas.delete("neuron_lines")
+            
+            # go through every neuron (for display and recording)
+            for neuron in network.hidden_neurons:
+                w1 = neuron.weights[0]
+                w2 = neuron.weights[1]
+                b = neuron.bias
+                    
+                # keep in recording
+                neurons_recording[-1].append({"weights":[w1, w2], "bias":b})
+                
+                print(neurons_recording)
+
+                # show the neurons as lines
+                if self.is_showing_neurons.get():
+                    
                     # calculate a straight ligne on a graph
                     x1 = 0
                     x2 = 1
@@ -831,7 +845,7 @@ class App(ctk.CTk):
 
         # keep going while the spinner runs, otherwise the user pressed stop
         if self.spinner.running:
-            self.after(50, lambda: self.execute_neurons(inputs, outputs, network, errors_list))
+            self.after(50, lambda: self.execute_neurons(inputs, outputs, network, errors_list, neurons_recording))
         else:
             # clear prediction
             self.canvas.delete("prediction")
